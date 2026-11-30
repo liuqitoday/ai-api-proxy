@@ -233,7 +233,51 @@ Delivered:
 Deleted: the 864-line inline controller and the hand-written 15-field settings
 form + 4 hard-coded route chips.
 
-## Batch 7 — Enforceable architecture + docs (pending)
+## Batch 7 — Enforceable architecture, CI, docs sync (commit `chore(architecture)`)
+
+Delivered:
+
+- `scripts/check-architecture.js` — dependency-free static analyzer over the
+  CommonJS graph, checking:
+  1. layer direction (`kernel ← proxy ← http ← app ← boot ← entry`);
+  2. framework boundaries: `express` only in `http`/`app`, `ws` only in
+     `http`, node `http` only in `app`;
+  3. route ownership: route paths may appear only in `lib/protocol/index.js`;
+  4. dependency cycles;
+  5. reachability: every `lib/**` module must be reachable from an entry point.
+- `test/architecture.test.js`: the real tree passes, plus synthetic negative
+  cases for upward imports, framework leakage, route literals, cycles and dead
+  modules (so the checker itself is tested, not just trusted).
+- Named route groups moved into the registry (`routesInGroup('anthropic')`…),
+  removing the last route path literals from `lib/app.js` profiles, which lets
+  the checker enforce single ownership of route paths.
+- `scripts/run-tests.js`: portable, explicit test file list (no reliance on
+  shell globbing or directory support of `node --test`), scoping the suite to
+  `test/` so nested worktrees are never scanned.
+- `.github/workflows/ci.yml`: Node 18/20/22, `npm ci`, `npm run check`,
+  `npm test`.
+- Export-surface trim: removed `CONFIG_PATH`, `getConfigPath`, `selectRoutes`,
+  `ROUTE_GROUPS`, `MASKED_HEADER_VALUE`, `HOP_BY_HOP_HEADERS`,
+  `DEFAULT_TIMEOUT_MS`, `announceDefault`, `safeTokenEqual`,
+  `DETAIL_BODY_LIMIT_BYTES` from public exports (no callers existed), and the
+  matching dead function `selectRoutes`.
+- Deleted stale examples `config.anthropic.json.example` /
+  `config.openai.json.example` (they describe configuration sources that are no
+  longer read).
+- README fully resynced: structure, entry-point semantics, `/__api/routes`,
+  config schema SSOT, `config.openai.json` removal, limitations, roadmap, tests.
+- `package.json`: `npm run check` = syntax + architecture.
+
+## Final verification
+
+| Check | Result |
+| --- | --- |
+| `npm run check` | 56 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
+| `npm test` | 89 tests, 89 pass, 0 fail |
+| Entry points | `server.js`, `start:anthropic`, `start:openai`, `start:raw` smoke-started and shut down cleanly |
+| Dashboard (headless Chrome/CDP) | route chips 4, seeded cards render with route label/preview, expand/detail/filter/status/tab/settings/save all work, WebSocket `live`, zero console errors |
+| Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields |
+| Data compatibility | record store, replay headers, protocol error shapes, SSE assembly, cheap/expired capture behavior all covered by unchanged assertions |
 
 ## Backlog and open questions
 

@@ -36,17 +36,13 @@ test('error bodies follow the protocol of their route', () => {
   assert.deepEqual(protocol.errorBodyForRoute('/other', 'bad'), { error: 'bad' });
 });
 
-test('lookup, selection and short labels agree with the registry', () => {
+test('lookup, named route groups and short labels agree with the registry', () => {
   assert.equal(protocol.getRoute('/v1/messages').label, 'Anthropic Messages');
   assert.equal(protocol.getRoute('/nope'), null);
-  assert.deepEqual(
-    protocol.selectRoutes(['/v1/chat/completions']).map(r => r.route),
-    ['/v1/chat/completions'],
-  );
-  assert.deepEqual(protocol.selectRoutes(['/v1/responses', '/v1/messages']).map(r => r.route), [
-    '/v1/messages',
-    '/v1/responses',
-  ]);
+  assert.deepEqual(protocol.routesInGroup('anthropic'), ['/v1/messages']);
+  assert.deepEqual(protocol.routesInGroup('openai'), ['/v1/responses', '/v1/chat/completions']);
+  assert.deepEqual(protocol.routesInGroup('all'), protocol.ROUTES.map(route => route.route));
+  assert.throws(() => protocol.routesInGroup('unknown'), /unknown route group/);
   assert.equal(protocol.shortLabel('/v1/chat/completions'), 'Chat');
   assert.equal(protocol.shortLabel('/v1/unknown'), '/v1/unknown');
 });

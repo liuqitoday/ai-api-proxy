@@ -4,8 +4,8 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged through batch 6. Batch 7 adds enforceable architecture checks
-and final documentation sync.
+Status: converged (batch 7). Architecture rules are enforced by
+`scripts/check-architecture.js` in `npm run check` and by the test suite.
 
 ## What the product is
 
@@ -67,8 +67,8 @@ lib/app.js                       application factory: HTTP server, auth,
       └── lib/log.js             async, size-rotated file log
 ```
 
-Hard rules enforced by `test/architecture.test.js` and
-`scripts/check-architecture.js`:
+Hard rules enforced by `scripts/check-architecture.js` (run by `npm run check`)
+and `test/architecture.test.js`:
 
 1. Import direction is one-way: `http → proxy → protocol/preview/pricing`,
    `store` and `config` are leaves. No cycles.
@@ -76,12 +76,25 @@ Hard rules enforced by `test/architecture.test.js` and
    `lib/protocol.js` must not import `express`, `http`, or `ws`.
 3. Only `lib/app.js` and the HTTP modules may import `express`/`ws`.
 4. Route knowledge (path, label, card class, protocol error shape, SSE
-   assembler, chunk parser) lives **only** in `lib/protocol/index.js`.
+   assembler, chunk parser, named route groups) lives **only** in
+   `lib/protocol/index.js`.
 5. Records are written only through `lib/proxy/records.js`; the management API
    only reads them through `lib/http/serializers.js`.
 6. "Is this request local?" is answered only by `lib/http/security.js`.
 7. Every entry point is a capability profile of `createApp`. No entry point may
    implement proxying, logging, or config loading of its own.
+8. Every `lib/**` module must be reachable from an entry point; there is no
+   speculative module.
+
+## Enforcement
+
+`npm run check` runs `scripts/check-syntax.js` then
+`scripts/check-architecture.js`. The architecture check parses every
+`require()` and fails on: upward layer edges, `express`/`ws` outside their
+layers, route literals outside `lib/protocol/index.js`, cycles, and dead
+`lib/**` modules. `test/architecture.test.js` feeds the checker synthetic
+violations, so the rules themselves are tested. CI runs both on Node 18, 20 and
+22.
 
 ## State ownership
 

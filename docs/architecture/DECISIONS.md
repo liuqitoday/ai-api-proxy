@@ -37,7 +37,8 @@ parser selection, and per-route protocol error shape were spread across
 implementations of the same tables in the dashboard JS. Adding a route meant
 editing four files.
 
-**Decision:** one registry entry per route:
+**Decision:** one registry entry per route (plus named route groups for
+capability profiles):
 
 ```js
 { route, label, protocol, errorBody, assembler, chunkParser }
@@ -144,7 +145,7 @@ dashboard consumes only those projections.
 
 ## ADR-008 — Enforceable architecture
 
-**Status:** accepted (planned batch 7).
+**Status:** accepted, implemented in batch 7.
 
 Architecture rules are checked by `scripts/check-architecture.js` (import graph,
 layer directions, banned modules) and by contract tests; `npm run check`

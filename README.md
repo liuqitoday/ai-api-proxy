@@ -21,7 +21,7 @@
 
 ## 特性
 
-- 极简实现：`server.js` 启动入口 + `lib/` 下 7 个职责单一的小模块
+- 极简实现：`server.js` 只负责启动，`lib/` 下按协议、代理管线、HTTP 层、配置、存储分层，每层职责单一
 - **Web Dashboard**：Timeline 风格请求卡片、实时流查看、统计面板、在线配置
 - **Replay 重放**：一键重发历史请求，内嵌 JSON 编辑器支持快速修改，并复用原始请求头
 - **费用估算**：服务端匹配模型定价（Claude / GPT / Gemini），按请求和按模型统计
@@ -73,26 +73,53 @@
 
 ```text
 .
-├── server.js              # 启动入口（读取配置 → 创建应用 → 监听端口）
+├── server.js                    # 启动入口（仅装配：读配置 → 启动进程）
 ├── lib/
-│   ├── app.js             # 应用工厂：Dashboard + WebSocket + 管理 API + 代理路由挂载
-│   ├── config.js          # 统一配置加载/保存，兼容旧字段
-│   ├── proxy.js           # 共享的上游请求实现 + 代理中间件工厂
-│   ├── store.js           # 环形缓冲区请求存储 + O(1) ID 索引 + 实时统计
-│   ├── sse.js             # SSE 解析、流组装、实时 chunk 解析、token 提取
-│   ├── preview.js         # 列表卡片使用的请求/响应预览文本
-│   └── pricing.js         # 模型定价表与费用估算
+│   ├── app.js                   # 组合根：存储、WebSocket、HTTP 层、代理路由
+│   ├── bootstrap.js             # 进程生命周期：监听、启动横幅、优雅退出
+│   ├── config.js                # 配置校验/持久化/脱敏（规则）
+│   ├── config-schema.json       # 配置字段、默认值、边界、是否需重启（数据 SSOT）
+│   ├── store.js                 # 环形缓冲请求存储 + O(1) ID 索引 + 实时统计
+│   ├── protocol/
+│   │   ├── index.js             # 路由注册表：路径、标签、错误形状、流解析器
+│   │   └── sse.js               # 唯一 SSE 实现：组装、实时 chunk、token 用量
+│   ├── proxy/
+│   │   ├── upstream.js          # 单次上游交换：超时、断连传播、捕获上限
+│   │   ├── bodies.js            # 捕获与截断标记的唯一实现
+│   │   ├── headers.js           # 转发 / 脱敏 / Replay 头策略
+│   │   ├── records.js           # 请求记录形状与生命周期（唯一写入点）
+│   │   ├── replay.js            # Replay 用例
+│   │   └── middleware.js        # Express 适配：状态/头透传、背压、直播推送
+│   ├── http/
+│   │   ├── security.js          # 本机/令牌/安全响应头策略
+│   │   ├── websocket.js         # Dashboard 推送 Hub
+│   │   ├── serializers.js       # 列表 / 详情投影（不修改存储）
+│   │   ├── management.js        # /__api 路由
+│   │   └── errors.js            # 被拒绝请求的入库与协议错误响应
+│   ├── log.js                   # 异步、按大小轮转的文件日志
+│   ├── preview.js               # 列表卡片使用的请求/响应预览文本
+│   └── pricing.js               # 模型定价表与费用估算
 ├── public/
-│   └── dashboard.html     # 自包含 Web Dashboard，零构建
-├── docs/screenshots/      # README 截图
-├── server-anthropic.js    # [保留] 旧版 Anthropic 入口
-├── server-openai.js       # [保留] 旧版 OpenAI 入口
-├── server-raw.js          # [保留] 旧版 Raw 入口
-├── config.json            # 统一配置文件
+│   ├── dashboard.html           # 仅结构，零构建
+│   └── dashboard/
+│       ├── dashboard.css        # 设计系统
+│       ├── main.js              # 组合根：初始加载、事件、消息分发
+│       └── lib/                 # 格式化/API/状态/列表/详情/流/统计/设置/WS
+├── docs/
+│   ├── architecture/            # 架构地图、ADR、进度、任务池
+│   └── screenshots/             # README 截图
+├── scripts/                     # 语法检查 + 架构约束检查
+├── server-anthropic.js          # 兼容入口：Anthropic 路由子集
+├── server-openai.js             # 兼容入口：OpenAI 路由子集
+├── server-raw.js                # 兼容入口：全部路由 + 原始上游日志
+├── config.json                  # 统一配置文件
 ├── package.json
 ├── LICENSE
 └── README.md
 ```
+
+架构约束与决策记录在 [`docs/architecture/`](docs/architecture/ARCHITECTURE.md)；`npm run check`
+会用静态分析验证依赖方向、循环依赖、路由所有者和死代码。
 
 ## 快速开始
 
@@ -175,13 +202,16 @@ npm start
 | **筛选** | 顶部 Route / Status chip 按钮 + 搜索框 |
 | **查看费用** | 卡片上直接显示单次费用，Stats Tab 显示总计和按模型分布 |
 
-旧的独立入口仍然可用：
+兼容入口仍然可用（它们是统一应用的“能力子集”，不是第二套实现）：
 
 ```bash
 npm run start:anthropic   # 仅 Anthropic 路由
 npm run start:openai      # 仅 OpenAI 路由
-npm run start:raw         # 全部路由（原始日志）
+npm run start:raw         # 全部路由（日志记录上游原始字节，并镜像到 stdout）
 ```
+
+兼容入口不挂载 Dashboard、`/__api` 和 WebSocket，其余行为与统一入口一致
+（同一套超时、断连传播、记录与日志实现）。
 
 ## 调用示例
 
@@ -239,8 +269,9 @@ Dashboard 使用的内部 API，也可直接调用：
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/__api/config` | 读取配置（apiKey 已脱敏） |
-| `PUT` | `/__api/config` | 部分更新配置，自动保存到文件 |
+| `GET` | `/__api/config` | 读取配置（秘密字段已脱敏，并附带 `schema` / `restartFields` 元数据） |
+| `PUT` | `/__api/config` | 部分更新配置，自动保存到文件；空秘密字段表示保持不变 |
+| `GET` | `/__api/routes` | 路由目录：路径、标签、短标签与卡片样式类（Dashboard 的唯一路由来源） |
 | `GET` | `/__api/requests` | 请求历史列表 (`?limit=N`，O(limit) 高效查询)，含预览文本与估算费用 |
 | `GET` | `/__api/requests/:id` | 单个请求完整详情（含实际转发到上游的请求头，敏感值已脱敏），大 body 自动截断 |
 | `DELETE` | `/__api/requests` | 清除所有请求记录 |
@@ -257,14 +288,16 @@ Dashboard 通过 WebSocket 接收实时推送，消息格式：`{ type, data }`
 |------|---------|------|
 | `request-detail` | 请求完成（成功、失败，或被代理拒绝） | 完整请求记录（含 request / response body） |
 | `stream-chunk` | 流式响应每个上游读取块 | `{ id, route, label, chunks: [{ type, content }] }` |
-| `config-updated` | 配置保存到磁盘后 | `{ config }` |
+| `config-updated` | 配置保存到磁盘后 | `{ config }`（与 `GET /__api/config` 同构，含 schema） |
 | `requests-cleared` | 请求记录被清除 | `{}` |
 
 `stream-chunk` 按上游读取块批量推送：一次网络读取中解析出的所有 delta 合成一帧，避免长流把 WebSocket 打成一帧一个 token。
 
 ## 配置说明
 
-所有字段集中在一个统一的 `config.json` 中：
+所有字段集中在一个统一的 `config.json` 中。字段定义、默认值、边界、是否秘密、
+是否需要重启都来自 [`lib/config-schema.json`](lib/config-schema.json)，服务端校验与
+Dashboard 表单都由这份 schema 生成，不再手写第二份默认值。
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
@@ -284,7 +317,11 @@ Dashboard 通过 WebSocket 接收实时推送，消息格式：`{ type, data }`
 | `maxCaptureBytes` | number | `1048576` | 每个请求或响应在 Dashboard/日志中的最大捕获字节数 |
 | `enableFileLogging` | boolean | `true` | 是否启用文件日志 |
 
-> `host`、`port` 和 `bodyLimit` 修改后需要重启服务；其他配置保存后即时生效。修改 `ringBufferSize` 会自动调整缓冲区容量。
+> `host`、`port`、`allowRemoteAccess` 和 `bodyLimit` 修改后需要重启服务；其他配置保存后即时生效。修改 `ringBufferSize` 会自动调整缓冲区容量。
+
+> 历史版本会静默读取 `config.openai.json`。该行为已移除：如果项目根目录仍存在该文件，
+> 启动会失败并提示将其设置迁移到 `config.json`，避免出现两个配置来源。旧字段 `upstream`
+> 仍会映射为 `apiBase`。
 
 ### 局域网访问
 
@@ -383,7 +420,7 @@ Dashboard 通过 WebSocket 接收实时推送，消息格式：`{ type, data }`
 - 流式日志解析针对主流事件格式，不保证覆盖所有未来事件类型
 - 请求历史仅保存在内存中，进程重启后会清空
 - Dashboard 没有独立登录页，因此管理界面强制仅限本机
-- 旧版独立入口主要用于兼容，安全边界和功能不如统一入口完整
+- 兼容入口只提供代理路由子集，不提供 Dashboard / 管理 API；这是能力差异，不是实现差异
 
 ## Roadmap
 
@@ -391,7 +428,7 @@ Dashboard 通过 WebSocket 接收实时推送，消息格式：`{ type, data }`
 - 增加请求 ID 与结构化日志
 - 增加可配置的字段级业务数据脱敏
 - 增加协议适配层，例如 `messages → responses`
-- 增加 CI 和浏览器端端到端测试
+- 将 Dashboard 的浏览器端交互纳入端到端测试
 - Dashboard 支持多上游管理及按模型路由
 
 ## 测试
@@ -401,7 +438,13 @@ npm run check
 npm test
 ```
 
-测试覆盖配置校验与密钥隐藏、请求统计生命周期与费用聚合、定价匹配与预览文本提取、代理头部与查询参数转发、流式捕获上限与超时，以及起真实 HTTP 服务的端到端用例：三条代理路由、管理 API、Replay 头部复用、被拒绝请求的入库，和 WebSocket 推送。
+`npm run check` 先做全仓语法检查，再执行架构约束检查：依赖方向、框架依赖边界、
+路由路径只能出现在 `lib/protocol/index.js`、循环依赖、以及从入口不可达的库模块。
+
+`npm test` 覆盖：配置 schema 与密钥隐藏、请求投影不修改存储、请求统计生命周期与费用聚合、
+定价匹配与预览文本提取、代理头部与查询参数转发、流式捕获上限与超时、Replay 头部复用、
+被拒绝请求入库、WebSocket 推送、四个入口的能力子集、Dashboard 模块图（无环、无硬编码路由、
+导入必须落在 Dashboard 目录内）以及管理 API 的配置/路由契约。
 
 ## 贡献
 
