@@ -20,9 +20,10 @@ still usable".
 the canonical app with a route subset and a raw-logging profile. No second
 proxy engine may exist.
 
-**Consequence:** `lib/app.js` must accept an option for the served route subset
-and the log profile. `server-anthropic.js` keeps its documented quirk of writing
-to `logFile` from `config.json` without touching the record store's features.
+**Consequence:** `createApp` accepts a capability `profile` (route subset,
+dashboard on/off, log echo, raw-vs-assembled response logging). The launchers
+contain no proxying, logging, or config-loading code. The legacy entries do not
+serve `/__api` or the dashboard, matching their historical behaviour.
 
 ---
 

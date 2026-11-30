@@ -140,7 +140,39 @@ Effects: `/__api/requests/:id` no longer mutates records; config defaults exist
 once; adding a config field is a schema entry plus no TS/UI edits (once batch 6
 renders the form from the schema).
 
-## Batch 4 — Legacy entries as compatibility modes (pending)
+## Batch 4 — Legacy entries as compatibility modes (commit `refactor(entries)`)
+
+Delivered:
+
+- `lib/bootstrap.js`: `startServer()` owns the process lifecycle (listen,
+  start-up banner, signal handling, graceful close). `server.js` is 6 lines.
+- `PROFILES` in `lib/app.js`: each documented entry point is now a *capability
+  profile* of the one application:
+  - `full` — all routes, dashboard, WebSocket, management API (server.js);
+  - `anthropic` — `/v1/messages` only, no dashboard;
+  - `openai` — `/v1/responses` + `/v1/chat/completions`, no dashboard;
+  - `raw` — all routes, no dashboard, upstream bytes logged raw and mirrored to
+    stdout (the historical raw-entry log format).
+- `server-anthropic.js` 190 → 14 lines, `server-openai.js` 499 → 14,
+  `server-raw.js` 284 → 16. Deleted all three private copies of the fetch loop,
+  the SSE assemblers, the header builder, the sync `appendFileSync` logger, and
+  the duplicated `loadConfig`.
+- `lib/proxy/upstream.js` now returns the bounded `raw` text as well as the
+  assembled body, so the raw log profile needs no second read of the stream.
+- `lib/proxy/middleware.js` accepts `logRaw`, so the logging *format* is a
+  configuration, not a second implementation.
+- `server.js` shares the same bootstrap as the launchers (one shutdown path).
+- Side fix: `res.sendFile` now receives `{ root }`, so a checkout inside a
+  dot-prefixed directory (worktrees) can serve the dashboard. The previous
+  absolute-path call failed with an opaque 404 there.
+- New `test/profiles.test.js` locks route subsets, dashboard/management
+  absence, and the raw logging profile. All four entries smoke-tested live.
+
+Behaviour preserved: `npm run start:*` still works, prints a banner, and logs
+the same kind of content; the difference is that they now share the runtime the
+product uses (cost, records, abort/timeout handling) instead of a parallel one.
+
+Deleted net: ~1,000 lines of duplicate engine code.
 
 ## Batch 5 — Dashboard assets (pending)
 

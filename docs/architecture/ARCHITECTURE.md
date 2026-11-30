@@ -4,8 +4,8 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged through batch 3. Batches 4–7 extend it with legacy entry
-points, dashboard assets, and enforcement checks.
+Status: converged through batch 4. Batches 5–7 extend it with dashboard assets,
+dashboard modules, and enforcement checks.
 
 ## What the product is
 
@@ -25,10 +25,21 @@ Routes (contract with clients):
 
 Management API (`/__api/*`), the WebSocket, and the dashboard are loopback-only.
 
+## Entry points
+
+| Command | Profile | Routes | Dashboard |
+| --- | --- | --- | --- |
+| `npm start` | `full` | all three | yes |
+| `npm run start:anthropic` | `anthropic` | `/v1/messages` | no |
+| `npm run start:openai` | `openai` | `/v1/responses`, `/v1/chat/completions` | no |
+| `npm run start:raw` | `raw` | all three, raw-byte log format | no |
+
 ## Layers and dependency direction
 
 ```
-bin / server.js                  composition root (process wiring only)
+server.js                        entry point (6 lines): load config, start
+server-*.js                      compatibility launchers (capability profiles)
+lib/bootstrap.js                 process lifecycle: listen, banner, shutdown
       │
 lib/app.js                       application factory: HTTP server, auth,
       │                          WebSocket hub, management API, routes
@@ -69,6 +80,8 @@ Hard rules enforced by `test/architecture.test.js` and
 5. Records are written only through `lib/proxy/records.js`; the management API
    only reads them through `lib/http/serializers.js`.
 6. "Is this request local?" is answered only by `lib/http/security.js`.
+7. Every entry point is a capability profile of `createApp`. No entry point may
+   implement proxying, logging, or config loading of its own.
 
 ## State ownership
 
