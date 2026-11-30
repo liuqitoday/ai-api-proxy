@@ -2,7 +2,7 @@
 // mode. The projection rules (when to show a preview instead of a body) are
 // defined once here and used by the mode toggle and the copy action too.
 import { api } from './api.js';
-import { el } from './dom.js';
+import { el, setVisible } from './dom.js';
 import { state } from './state.js';
 import { replaceCard, updateSelectionUI } from './cards.js';
 import { escapeHtml, fmtCost, fmtDateTime, fmtLatency, fmtTokens } from './format.js';
@@ -17,16 +17,16 @@ export async function selectRequest(id) {
 
 export async function renderDetail(id) {
   if (!id) {
-    el.detailEmpty.style.display = '';
-    el.detailContent.style.display = 'none';
+    setVisible(el.detailEmpty, true);
+    setVisible(el.detailContent, false);
     state.selectedRecord = null;
     return;
   }
   try {
     const record = await api.requestDetail(id);
     state.selectedRecord = record;
-    el.detailEmpty.style.display = 'none';
-    el.detailContent.style.display = '';
+    setVisible(el.detailEmpty, false);
+    setVisible(el.detailContent, true);
 
     const statusClass = !record.responseStatus
       ? 'status-error'
@@ -45,21 +45,19 @@ export async function renderDetail(id) {
       ${record.tokenUsage ? `<div class="item"><strong>Tokens</strong> ${fmtTokens(record.tokenUsage)}</div>` : ''}
       ${cost != null ? `<div class="item"><strong>Cost</strong> ${fmtCost(cost)}</div>` : ''}
       ${record.isStream ? '<div class="item"><strong>Stream</strong></div>' : ''}
-      ${record.replayed ? '<div class="item" style="opacity:.6"><strong>Replayed</strong></div>' : ''}
+      ${record.replayed ? '<div class="item detail-replayed"><strong>Replayed</strong></div>' : ''}
     `;
 
+    setVisible(el.detailError, Boolean(record.error));
     if (record.error) {
       el.detailError.innerHTML = `<div class="detail-error">${escapeHtml(record.error)}</div>`;
-      el.detailError.style.display = '';
-    } else {
-      el.detailError.style.display = 'none';
     }
 
     renderBodyContent('requestBody', displayedBody(record, 'requestBody'));
     renderBodyContent('responseBody', displayedBody(record, 'responseBody'));
   } catch {
-    el.detailEmpty.style.display = '';
-    el.detailContent.style.display = 'none';
+    setVisible(el.detailEmpty, true);
+    setVisible(el.detailContent, false);
     state.selectedRecord = null;
   }
 }

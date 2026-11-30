@@ -16,14 +16,7 @@ visible in CI.
 *Why not done:* introduces a large dev dependency and a browser download; a
 product/tooling choice rather than a code cleanup.
 
-### [P3] 2. Dashboard inline `style` attributes
-Several generated templates still use `style="…"` (accent cost, muted labels,
-bar widths). Moving static ones to utility classes would let the CSP drop
-`style-src 'unsafe-inline'`. Bar widths are dynamic and can be set through
-`element.style` (CSSOM) instead of markup.
-*Deletion test:* removes a CSP exception, not a module; low risk, low payoff.
-
-### [P3] 3. Structured logs
+### [P3] 2. Structured logs
 Request IDs and structured (JSON-lines) logging are on the roadmap. The logger
 interface (`log(message, data)`) already centralises the write path, so this is
 an additive change behind one module.

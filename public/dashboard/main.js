@@ -5,7 +5,7 @@
 // them: initial load, event delegation and message dispatch. It owns no
 // rendering and no business logic of its own.
 import { api } from './lib/api.js';
-import { el, $, $$ } from './lib/dom.js';
+import { el, $, $$, setVisible } from './lib/dom.js';
 import { state } from './lib/state.js';
 import { toast } from './lib/toast.js';
 import { renderRequestList, replaceCard, updateSelectionUI } from './lib/cards.js';
@@ -45,8 +45,8 @@ function handleWsMessage(type, data) {
       state.selectedRecord = null;
       renderRequestList();
       resetStream();
-      el.detailEmpty.style.display = '';
-      el.detailContent.style.display = 'none';
+      setVisible(el.detailEmpty, true);
+      setVisible(el.detailContent, false);
       refreshStatsDebounced();
       toast('Requests cleared');
       break;

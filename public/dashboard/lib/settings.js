@@ -3,7 +3,7 @@
 // requirements all come from the server, so a new setting needs no frontend
 // change.
 import { api } from './api.js';
-import { el } from './dom.js';
+import { el, setVisible } from './dom.js';
 import { state } from './state.js';
 import { toast } from './toast.js';
 import { escapeHtml } from './format.js';
@@ -66,13 +66,10 @@ function restartFieldsChanged() {
 
 export function updateRestartWarning() {
   const changed = restartFieldsChanged();
-  if (changed.length === 0) {
-    el.restartWarning.style.display = 'none';
-    return;
-  }
+  setVisible(el.restartWarning, changed.length > 0);
+  if (changed.length === 0) return;
   const labels = changed.map(key => (specFor(key) || {}).label || key);
   el.restartWarning.textContent = `Restart required for: ${labels.join(', ')}`;
-  el.restartWarning.style.display = '';
 }
 
 // Build the partial update from the form. Empty non-secret inputs are skipped

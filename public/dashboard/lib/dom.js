@@ -24,3 +24,9 @@ export const el = {
   settingsFields: $('#settingsFields'),
   restartWarning: $('#restartWarning'),
 };
+
+// Visibility is a class, not an inline style, so all styling stays in the
+// stylesheet and the CSP can forbid inline styles.
+export function setVisible(element, visible) {
+  if (element) element.classList.toggle('is-hidden', !visible);
+}

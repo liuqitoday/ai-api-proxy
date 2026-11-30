@@ -185,10 +185,8 @@ Delivered:
 - `public/dashboard/main.js`: the dashboard controller, extracted as an ES
    module (`<script type="module">`), so it is a real file that `node --check`
    covers and that a later batch can split further.
-- The CSP no longer needs `script-src 'unsafe-inline'`/`style-src
-   'unsafe-inline'` for the dashboard; both are documented exceptions kept only
-   for the inline `style=""` attributes the cards still use (batch 6 removes the
-   last of them if the markup stays attribute-free).
+- The CSP still allowed inline styles at this point because the templates
+   emitted `style=""` attributes; batch 9 removed them and tightened the policy.
 - New `test/dashboard-assets.test.js`: asserts the page has no inline
    style/script, that every `/assets/…` reference exists on disk, that each asset
    is actually served, and that `express.static` cannot be escaped (`../`, `//`).
@@ -302,6 +300,31 @@ Findings fixed after reviewing the whole branch against `main`:
 Verification after hardening: `npm run check` clean (56 files, 24 modules),
 `npm test` 92 tests passing, dashboard re-exercised in headless Chrome with zero
 console errors.
+
+## Batch 9 — Design system and strict CSP (commit `refactor(design-system)`)
+
+Delivered:
+
+- All 23 inline `style=` attributes are gone from the dashboard markup and
+  module templates. Styling is expressed by named utilities in
+  `dashboard.css` (`text-accent`, `text-muted-small`, `stat-value-sm`,
+  `error-rate-danger`, `is-hidden`, `stream-empty`, …).
+- Visibility (`detailContent`, restart banner, detail errors) is a class
+  (`is-hidden` + `setVisible`) instead of `element.style.display`.
+- Bar-chart geometry is still dynamic; it is applied through CSSOM
+  (`fill.style.width`), which works under a strict CSP and keeps CSS in the
+  stylesheet. Stats charts are now built with DOM nodes instead of HTML strings.
+- Added real status semantics (`status-2xx`, `status-4xx/error`) that the detail
+  panel already referenced but no stylesheet defined.
+- Removed the never-shown replay "Sending…" spinner markup and its CSS.
+- `Content-Security-Policy` is now `style-src 'self'; script-src 'self'` — no
+  `unsafe-inline` for either.
+- `test/dashboard-assets.test.js` fails if markup or a dashboard module emits a
+  `style=` attribute, or if the CSP reintroduces `unsafe-inline`.
+- Verified under the strict CSP in headless Chrome: computed styles, bar widths,
+  charts, settings, filters, detail, tabs and WebSocket all behave; zero console
+  or CSP violations (the only `style` attributes in the live DOM are the two
+  chart widths set via CSSOM).
 
 ## Final verification
 

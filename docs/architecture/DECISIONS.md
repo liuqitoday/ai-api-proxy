@@ -147,6 +147,21 @@ dashboard consumes only those projections.
 **Status:** accepted, implemented in batch 7.
 
 Architecture rules are checked by `scripts/check-architecture.js` (import graph,
-layer directions, banned modules) and by contract tests; `npm run check`
-and `npm test` run both. A rule that is not executable is a suggestion, not a
-constraint.
+layer directions, banned modules) in `npm run check`, and by contract tests in
+`npm test`. A rule that is not executable is a suggestion, not a constraint.
+
+---
+
+## ADR-009 — Styling is a stylesheet concern; CSP stays strict
+
+**Status:** accepted, implemented in batch 9.
+
+Inline `style` attributes spread visual decisions across templates, could not be
+linted, and forced `style-src 'unsafe-inline'`.
+
+**Decision:** all static styling lives in `public/dashboard/dashboard.css` as
+named utilities; templates compose classes only. Dynamic geometry (bar widths)
+is applied through CSSOM, which is not an inline style attribute and is allowed
+under `style-src 'self'`. The CSP forbids `unsafe-inline` for both scripts and
+styles, and a static test fails if a `style=` attribute reappears in markup or
+modules.

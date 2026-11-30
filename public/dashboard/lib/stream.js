@@ -7,7 +7,7 @@ import { fmtTokens } from './format.js';
 
 export function resetStream() {
   state.streamGroups = [];
-  el.streamOutput.innerHTML = '<div class="empty-state" style="height:200px"><div class="icon">&#9678;</div><div>Waiting for stream</div><div style="font-size:10px">Send a request with stream=true</div></div>';
+  el.streamOutput.innerHTML = '<div class="empty-state stream-empty"><div class="icon">&#9678;</div><div>Waiting for stream</div><div class="text-hint">Send a request with stream=true</div></div>';
   updateStreamCount();
 }
 

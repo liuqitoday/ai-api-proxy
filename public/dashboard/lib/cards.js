@@ -47,13 +47,13 @@ export function renderCardHTML(record) {
         <span class="card-status-icon ${status.cls}">${status.icon}</span>
         <span class="latency ${latencyClass(record.latencyMs)}">${record.latencyMs != null ? fmtLatency(record.latencyMs) : 'pending'}</span>
         <span class="tokens">${fmtTokens(record.tokenUsage)}</span>
-        ${cost != null ? `<span class="cost" style="color:var(--accent)">${fmtCost(cost)}</span>` : ''}
-        ${record.isStream ? '<span style="font-size:10px;opacity:.6">stream</span>' : ''}
-        ${record.replayed ? '<span style="font-size:10px;opacity:.5">replayed</span>' : ''}
+        ${cost != null ? `<span class="cost text-accent">${fmtCost(cost)}</span>` : ''}
+        ${record.isStream ? '<span class="text-faint">stream</span>' : ''}
+        ${record.replayed ? '<span class="text-fainter">replayed</span>' : ''}
       </div>
       ${preview ? `<div class="card-preview"><span class="preview-label">req</span>${escapeHtml(preview)}</div>` : ''}
       ${responsePreview ? `<div class="card-preview"><span class="preview-label">res</span>${escapeHtml(responsePreview)}</div>` : ''}
-      ${record.error ? `<div class="card-preview" style="color:var(--danger)">${escapeHtml(record.error)}</div>` : ''}
+      ${record.error ? `<div class="card-preview text-danger">${escapeHtml(record.error)}</div>` : ''}
     </div>
     <div class="card-expanded">
       ${record.error ? `<div class="detail-error">${escapeHtml(record.error)}</div>` : ''}
@@ -63,17 +63,16 @@ export function renderCardHTML(record) {
         <span>Status: ${record.responseStatus || '?'}</span>
         <span>Route: ${escapeHtml(record.route)}</span>
         ${record.tokenUsage ? `<span>in:${record.tokenUsage.input_tokens}  out:${record.tokenUsage.output_tokens}</span>` : ''}
-        ${cost != null ? `<span style="color:var(--accent);font-weight:600">Cost: ${fmtCost(cost)}</span>` : ''}
+        ${cost != null ? `<span class="text-accent-strong">Cost: ${fmtCost(cost)}</span>` : ''}
       </div>
     </div>
     <div class="card-actions">
-      ${canReplay ? '<button data-action="replay">Replay</button><button data-action="replay-edit">Edit &amp; Replay</button>' : '<span style="font-size:10px;color:var(--text-tertiary)">Replay unavailable: captured body was truncated</span>'}
+      ${canReplay ? '<button data-action="replay">Replay</button><button data-action="replay-edit">Edit &amp; Replay</button>' : '<span class="text-muted-small">Replay unavailable: captured body was truncated</span>'}
       <button data-action="detail">Detail</button>
     </div>
     <div class="card-replay-editor">
       <textarea id="replay-ta-${escapeHtml(record.id)}">${escapeHtml(replayBody)}</textarea>
       <div class="replay-actions">
-        <span class="replay-loading" id="replay-loading-${record.id}" style="display:none"><span class="replay-spinner"></span> Sending…</span>
         <button class="replay-cancel" data-action="replay-cancel">Cancel</button>
         <button class="replay-send" data-action="replay-send" data-id="${escapeHtml(record.id)}">Send</button>
       </div>
@@ -85,7 +84,7 @@ export function renderRequestList() {
   const records = applyFilters(state.requests);
   if (records.length === 0) {
     const query = el.searchInput.value;
-        el.requestList.innerHTML = `<div class="empty-state"><div class="icon">&#9702;</div><div>${query ? 'No matching requests' : 'Waiting for requests'}</div><div style="font-size:10px">${query ? '' : 'Proxy requests will appear here'}</div></div>`;
+        el.requestList.innerHTML = `<div class="empty-state"><div class="icon">&#9702;</div><div>${query ? 'No matching requests' : 'Waiting for requests'}</div><div class="text-hint">${query ? '' : 'Proxy requests will appear here'}</div></div>`;
     return;
   }
   el.requestList.innerHTML = records.map(renderCardHTML).join('');

@@ -37,7 +37,7 @@
       <div class="empty-state">
         <div class="icon">&#9702;</div>
         <div>Waiting for requests</div>
-        <div style="font-size:10px">Proxy requests will appear here</div>
+        <div class="text-hint">Proxy requests will appear here</div>
       </div>
     </div>
   </div>
@@ -53,9 +53,9 @@
       <div class="empty-state" id="detailEmpty">
         <div class="icon">&#8598;</div>
         <div>Select a request</div>
-        <div style="font-size:10px">Click any request in the list to inspect</div>
+        <div class="text-hint">Click any request in the list to inspect</div>
       </div>
-      <div id="detailContent" style="display:none">
+      <div id="detailContent" class="is-hidden">
         <div class="detail-meta" id="detailMeta"></div>
         <div id="detailError"></div>
         <div class="detail-body">
@@ -88,13 +88,13 @@
         <div class="stream-toolbar">
           <button id="streamClearBtn">Clear</button>
           <button id="streamAutoScrollBtn">Scroll</button>
-          <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-tertiary);margin-left:auto" id="streamCount">0 messages</span>
+          <span class="stream-count" id="streamCount">0 messages</span>
         </div>
         <div class="stream-output" id="streamOutput">
-          <div class="empty-state" style="height:200px">
+          <div class="empty-state stream-empty">
             <div class="icon">&#9678;</div>
             <div>Waiting for stream</div>
-            <div style="font-size:10px">Send a request with stream=true</div>
+            <div class="text-hint">Send a request with stream=true</div>
           </div>
         </div>
       </div>
@@ -111,7 +111,7 @@
   <div class="modal">
     <div class="modal-header"><h2>Settings</h2><button class="close-btn" id="closeSettingsBtn">&#x2715;</button></div>
     <div class="modal-body">
-      <div class="warning-banner" id="restartWarning" style="display:none"></div>
+      <div class="warning-banner is-hidden" id="restartWarning"></div>
       <form id="settingsForm">
         <div id="settingsFields"></div>
       </form>

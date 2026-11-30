@@ -321,15 +321,6 @@ main { display: flex; flex: 1; overflow: hidden; }
 .card-replay-editor .replay-send { background: var(--accent); color: #fff; }
 .card-replay-editor .replay-send:hover { opacity: .85; }
 .card-replay-editor .replay-cancel { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.card-replay-editor .replay-loading {
-  font-family: var(--font-mono); font-size: 10px; color: var(--text-tertiary);
-  display: flex; align-items: center; gap: 6px;
-}
-.replay-spinner {
-  display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border);
-  border-top-color: var(--accent); border-radius: 50%; animation: spin .6s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes cardIn {
   from { opacity: 0; transform: translateY(-8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -580,6 +571,30 @@ main { display: flex; flex: 1; overflow: hidden; }
 }
 .toast.error { background: var(--danger); }
 @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } }
+
+/* ═══ Status semantics ═══ */
+.status-2xx { color: var(--success); }
+.status-4xx, .status-error { color: var(--danger); }
+
+/* ═══ Utilities ═══
+   Styling lives here, never in markup: templates compose these classes instead
+   of inline style attributes, so the CSP can stay strict. Dynamic geometry
+   (bar widths) is applied through CSSOM, which is not a style attribute. */
+.is-hidden { display: none !important; }
+.text-hint { font-size: 10px; }
+.text-muted-small { font-size: 10px; color: var(--text-tertiary); }
+.text-faint { font-size: 10px; opacity: .6; }
+.text-fainter { font-size: 10px; opacity: .5; }
+.text-accent { color: var(--accent); }
+.text-accent-strong { color: var(--accent); font-weight: 600; }
+.text-danger { color: var(--danger); }
+.detail-replayed { opacity: .6; }
+.stat-card .stat-value-sm { font-size: 18px; }
+.stat-card .stat-value-md { font-size: 20px; }
+.stat-card .stat-value.error-rate-ok { color: var(--success); }
+.stat-card .stat-value.error-rate-danger { color: var(--danger); }
+.stream-count { font-family: var(--font-mono); font-size: 10px; color: var(--text-tertiary); margin-left: auto; }
+.stream-empty { height: 200px; }
 
 /* ═══ Scrollbar ═══ */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
