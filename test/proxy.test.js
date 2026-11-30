@@ -359,3 +359,70 @@ test('the request capture respects the configured byte bound', async t => {
   assert.equal(record.requestBody._originalSizeBytes > 2048, true);
   assert.equal(record.requestPreview.length, 80);
 });
+
+test('the raw log profile logs upstream bytes instead of the assembled body', async t => {
+  const raw = JSON.stringify({
+    id: 'msg_1',
+    type: 'message',
+    content: [{ type: 'text', text: 'hi' }],
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async () => new Response(raw, { status: 200, headers: { 'content-type': 'application/json' } });
+
+  const store = createStore(10);
+  const logs = [];
+  const middleware = createProxyMiddleware({
+    routeConfig: { route: '/v1/messages', label: 'Messages' },
+    getConfig: () => ({ apiBase: 'https://upstream.example', timeoutMs: 2000, maxCaptureBytes: 1024 }),
+    store,
+    broadcast: () => {},
+    log: (message, data) => logs.push({ message, data }),
+    logRaw: true,
+  });
+  await middleware(makeRequest({ model: 'claude-sonnet-4-6' }), new FakeResponse());
+
+  const responseLog = logs.find(entry => entry.message.startsWith('<<<'));
+  assert.equal(responseLog.data, raw, 'raw profile logs the exact upstream text');
+  assert.equal(typeof responseLog.data, 'string');
+
+  const assembledLogs = [];
+  const assembled = createProxyMiddleware({
+    routeConfig: { route: '/v1/messages', label: 'Messages' },
+    getConfig: () => ({ apiBase: 'https://upstream.example', timeoutMs: 2000, maxCaptureBytes: 1024 }),
+    store: createStore(10),
+    broadcast: () => {},
+    log: (message, data) => assembledLogs.push({ message, data }),
+  });
+  await assembled(makeRequest({ model: 'claude-sonnet-4-6' }), new FakeResponse());
+  const assembledLog = assembledLogs.find(entry => entry.message.startsWith('<<<'));
+  assert.equal(typeof assembledLog.data, 'object');
+  assert.equal(assembledLog.data.id, 'msg_1');
+});
+
+test('a client disconnect aborts the upstream and records the failure', async t => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async (_url, options) => new Response(new ReadableStream({
+    start(controller) {
+      options.signal.addEventListener('abort', () => controller.error(options.signal.reason), { once: true });
+    },
+  }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+
+  const store = createStore(10);
+  const middleware = makeMiddleware(store, {
+    apiBase: 'https://upstream.example',
+    timeoutMs: 2000,
+    maxCaptureBytes: 1024,
+  });
+  const response = new FakeResponse();
+  const pending = middleware(makeRequest({ model: 'gpt-test', stream: true }), response);
+  setTimeout(() => response.emit('close'), 10);
+  await pending;
+
+  const record = store.getLatest(1)[0];
+  assert.equal(record.responseStatus, 502);
+  assert.match(record.error, /client disconnected/);
+  assert.equal(store.getStats().pendingRequests, 0);
+});

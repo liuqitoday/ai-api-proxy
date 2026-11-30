@@ -4,7 +4,7 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged (batch 7). Architecture rules are enforced by
+Status: converged (batch 10). Architecture rules are enforced by
 `scripts/check-architecture.js` in `npm run check` and by the test suite.
 
 ## What the product is
@@ -73,7 +73,7 @@ and `test/architecture.test.js`:
 1. Import direction is one-way: `http → proxy → protocol/preview/pricing`,
    `store` and `config` are leaves. No cycles.
 2. `lib/store.js`, `lib/config.js`, `lib/pricing.js`, `lib/preview.js`,
-   `lib/protocol.js` must not import `express`, `http`, or `ws`.
+   `lib/log.js` and `lib/protocol/**` must not import `express`, `http`, or `ws`.
 3. Only `lib/app.js` and the HTTP modules may import `express`/`ws`.
 4. Route knowledge (path, label, card class, protocol error shape, SSE
    assembler, chunk parser, named route groups) lives **only** in

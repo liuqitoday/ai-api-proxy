@@ -1,8 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
 const { createApp, PROFILES } = require('../lib/app');
 
 const BASE_CONFIG = {
@@ -51,7 +49,10 @@ function post(url, body) {
 
 test('the anthropic profile serves only the Messages route', async t => {
   const server = await startUpstream();
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    if (server.closeAllConnections) server.closeAllConnections();
+  });
   const { base } = await startApp(t, {
     profile: PROFILES.anthropic,
     overrides: { apiBase: `http://127.0.0.1:${server.address().port}` },
@@ -67,7 +68,10 @@ test('the anthropic profile serves only the Messages route', async t => {
 
 test('the openai profile serves both OpenAI routes and nothing else', async t => {
   const server = await startUpstream();
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    if (server.closeAllConnections) server.closeAllConnections();
+  });
   const { base } = await startApp(t, {
     profile: PROFILES.openai,
     overrides: { apiBase: `http://127.0.0.1:${server.address().port}` },
@@ -80,7 +84,10 @@ test('the openai profile serves both OpenAI routes and nothing else', async t =>
 
 test('the raw profile serves every route with no dashboard', async t => {
   const server = await startUpstream();
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    if (server.closeAllConnections) server.closeAllConnections();
+  });
   const { base } = await startApp(t, {
     profile: PROFILES.raw,
     overrides: { apiBase: `http://127.0.0.1:${server.address().port}` },
@@ -100,7 +107,7 @@ test('compatibility profiles expose no management API or dashboard', async t => 
   }
 });
 
-test('the raw profile logs the raw upstream bytes and echoes them', async t => {
+test('the raw profile echoes to stdout even when file logging is off', async t => {
   const echoed = [];
   const originalWrite = process.stdout.write.bind(process.stdout);
   process.stdout.write = chunk => {
@@ -109,26 +116,21 @@ test('the raw profile logs the raw upstream bytes and echoes them', async t => {
   };
   t.after(() => { process.stdout.write = originalWrite; });
 
-  const logFile = 'test-raw-profile.log';
-  t.after(() => {
-    for (const file of [logFile, `${logFile}.1`]) {
-      fs.rmSync(path.join(__dirname, '..', file), { force: true });
-    }
-  });
-
   const server = await startUpstream();
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    if (server.closeAllConnections) server.closeAllConnections();
+  });
   const { base } = await startApp(t, {
     profile: { ...PROFILES.raw, echoLog: true },
     overrides: {
       apiBase: `http://127.0.0.1:${server.address().port}`,
-      enableFileLogging: true,
-      logFile,
+      enableFileLogging: false,
     },
   });
 
   await post(`${base}/v1/messages`, { model: 'claude-sonnet-4-6' });
-  assert.ok(echoed.some(line => line.includes('[Anthropic Messages]')), 'the raw profile mirrors the log');
+  assert.ok(echoed.some(line => line.includes('[Anthropic Messages]')), 'stdout mirroring is independent of the file sink');
 });
 
 test('the full profile mounts the dashboard and the management API', async t => {

@@ -27,7 +27,7 @@ serve `/__api` or the dashboard, matching their historical behaviour.
 
 ---
 
-## ADR-002 — `lib/protocol.js` is the only place that knows routes
+## ADR-002 — `lib/protocol/index.js` is the only place that knows routes
 
 **Status:** accepted (batch 1).
 
@@ -41,12 +41,12 @@ editing four files.
 capability profiles):
 
 ```js
-{ route, label, protocol, errorBody, assembler, chunkParser }
+{ route, label, protocol, cardClass, errorBody, assembleStream, parseStreamChunks }
 ```
 
 `protocol` (`anthropic` | `openai`) is the semantic family; the other fields are
-derived from it by small, pure helpers in the same module. Import direction:
-everything may import `lib/protocol.js`; it imports nothing from `lib/`.
+attached per route. Import direction: everything may import
+`lib/protocol/index.js`; it imports only its sibling `sse.js`.
 
 ---
 

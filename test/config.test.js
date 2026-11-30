@@ -79,3 +79,13 @@ test('config.openai.json remains a supported alternate configuration file', () =
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('an empty legacy alias is ignored like the historical loader did', () => {
+  assert.equal(normalizeConfig({ upstream: '' }).apiBase, 'https://api.openai.com');
+  assert.equal(normalizeConfig({ upstream: null }).apiBase, 'https://api.openai.com');
+});
+
+test('prototype keys are not treated as config fields', () => {
+  assert.throws(() => normalizeConfig({ constructor: 'x' }, { partial: true }), /unknown config field/);
+  assert.throws(() => normalizeConfig({ toString: 'x' }, { partial: true }), /unknown config field/);
+});

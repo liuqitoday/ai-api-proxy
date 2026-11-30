@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const { createApp } = require('../lib/app');
 
@@ -59,6 +60,17 @@ test('the dashboard page and its assets are served locally', async t => {
   assert.match(html, /\/assets\/dashboard\/main\.js/);
 });
 
+function rawGet(port, requestPath) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: requestPath, method: 'GET' }, res => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 test('dashboard assets stay inside the public directory', async t => {
   const app = createApp({
     host: '127.0.0.1',
@@ -73,12 +85,16 @@ test('dashboard assets stay inside the public directory', async t => {
   }, { saveConfig: () => {} });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   t.after(() => app.close());
-  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const port = app.server.address().port;
 
-  const escape = await fetch(`${base}/assets/../lib/config.js`);
-  assert.equal(escape.status, 404);
-  const absolute = await fetch(`${base}/assets//etc/passwd`);
-  assert.ok([403, 404].includes(absolute.status));
+  // Raw http.request paths are not normalized by the WHATWG URL parser the way
+  // fetch() normalizes `..`, so this really exercises express.static.
+  const escape = await rawGet(port, '/assets/../lib/config.js');
+  assert.equal(escape, 404);
+  const encoded = await rawGet(port, '/assets/%2e%2e/lib/config.js');
+  assert.ok([403, 404].includes(encoded), `encoded traversal returned ${encoded}`);
+  const absolute = await rawGet(port, '/assets//etc/passwd');
+  assert.ok([403, 404].includes(absolute));
 });
 
 test('dashboard modules never emit inline style attributes', () => {

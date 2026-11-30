@@ -7,6 +7,10 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const SKIP_DIRS = new Set(['node_modules', '.git', '.worktrees', 'logs']);
+// Browser modules use ESM in .js files (no package.json in public/), so they
+// must be parsed as modules. `--input-type=module --check` reads stdin and
+// works on Node 18, unlike `node --check <file>` which assumes CommonJS.
+const ESM_DIRS = [path.join(ROOT, 'public', 'dashboard')];
 
 function collect(dir, files = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -21,9 +25,20 @@ function collect(dir, files = []) {
 const files = collect(ROOT);
 let failed = 0;
 
+function isEsmFile(file) {
+  return ESM_DIRS.some(dir => file.startsWith(dir + path.sep));
+}
+
 for (const file of files) {
   try {
-    execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+    if (isEsmFile(file)) {
+      execFileSync(process.execPath, ['--input-type=module', '--check'], {
+        input: fs.readFileSync(file, 'utf8'),
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } else {
+      execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+    }
   } catch (err) {
     failed++;
     process.stderr.write(`✖ ${path.relative(ROOT, file)}\n${err.stderr || err.message}\n`);

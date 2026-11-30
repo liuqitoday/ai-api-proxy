@@ -326,16 +326,51 @@ Delivered:
   or CSP violations (the only `style` attributes in the live DOM are the two
   chart widths set via CSSOM).
 
+## Batch 10 — Second review pass (commit `fix(review-2)`)
+
+Findings fixed:
+
+- **CI Node 18 red.** Dashboard `.js` files are ES modules without a local
+  `package.json`, so `node --check <file>` parsed them as CommonJS on Node 18
+  and failed. `scripts/check-syntax.js` now feeds files under
+  `public/dashboard/` through `node --input-type=module --check` (stdin), which
+  works on Node 18.20.8 and on current Node; verified by running the full
+  `npm run check` and `npm test` under Node 18.20.8.
+- **Raw stdout mirroring was gated by file logging.** `createFileLogger.log`
+  returned early when `enableFileLogging` was false, so `start:raw` lost its
+  stdout stream. Echoing is now independent of the file sink; covered by a test
+  that disables file logging.
+- **Config edge cases** now match the pre-refactor loader:
+  empty/`null` legacy `upstream` aliases are ignored, and prototype keys
+  (`constructor`, `toString`) are rejected as unknown fields instead of being
+  looked up through the prototype chain (`Object.hasOwn`). Both are tested.
+- **Weak tests strengthened:**
+  - asset traversal is exercised with raw `http.request` paths (fetch normalizes
+    `..` before sending), including an encoded variant;
+  - the raw log profile is asserted to log the exact upstream text while the
+    default profile logs the assembled object;
+  - client disconnect now has a regression test (upstream aborted, record 502,
+    `pendingRequests` drains).
+- **Node 18 test latency** (~5s per app test, 47s total) came from idle
+  keep-alive sockets in test upstreams; test teardown now calls
+  `closeAllConnections`. Full suite on Node 18: 7.5s.
+- Dead imports removed (`getRoute` in middleware, `express` in errors,
+  `DEFAULT_MAX_CAPTURE_BYTES` in records, `serializedSize` in serializers,
+  `escapeHtml` in dashboard stats).
+- Docs corrected: protocol module paths, registry field names in ADR-002, and
+  stale status/rule references.
+
 ## Final verification
 
 | Check | Result |
 | --- | --- |
 | `npm run check` | 56 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
-| `npm test` | 89 tests, 89 pass, 0 fail |
+| `npm test` | 98 tests, 98 pass, 0 fail (Node 18.20.8 and Node 26) |
 | Entry points | `server.js`, `start:anthropic`, `start:openai`, `start:raw` smoke-started and shut down cleanly |
-| Dashboard (headless Chrome/CDP) | route chips 4, seeded cards render with route label/preview, expand/detail/filter/status/tab/settings/save all work, WebSocket `live`, zero console errors |
-| Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields |
-| Data compatibility | record store, replay headers, protocol error shapes, SSE assembly, cheap/expired capture behavior all covered by unchanged assertions |
+| Dashboard (headless Chrome/CDP, strict CSP) | 4 route chips, seeded cards with route label/preview, expand/detail/filter/status/tab/settings/save, charts and CSSOM bar widths, WebSocket `live`, zero console or CSP errors |
+| Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields, `schema` served to the UI |
+| Data compatibility | record store, replay headers (success and failure), protocol error shapes, SSE assembly, capture bounds all covered by assertions, including tests carried over unchanged from `main` |
+| Configuration compatibility | `upstream` alias and the `config.openai.json` resolution are kept and tested |
 
 ## Backlog and open questions
 

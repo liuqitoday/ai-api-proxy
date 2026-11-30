@@ -79,7 +79,12 @@ async function startUpstream() {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     seen,
-    close: () => new Promise(resolve => server.close(resolve)),
+    close: () => new Promise(resolve => {
+      server.close(resolve);
+      // Node 18 keeps idle keep-alive sockets open until their timeout; tests
+      // must not wait five seconds per file for that.
+      if (server.closeAllConnections) server.closeAllConnections();
+    }),
   };
 }
 

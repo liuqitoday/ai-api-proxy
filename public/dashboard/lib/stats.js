@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { el } from './dom.js';
 import { state } from './state.js';
-import { escapeHtml, fmtCost, fmtLatency, formatUptime } from './format.js';
+import { fmtCost, fmtLatency, formatUptime } from './format.js';
 
 let debounceTimer = null;
 
