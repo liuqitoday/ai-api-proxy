@@ -412,6 +412,16 @@ All remaining findings addressed:
 | Data compatibility | record store, replay headers (success and failure), protocol error shapes, SSE assembly, capture bounds all covered by assertions, including tests carried over unchanged from `main` |
 | Configuration compatibility | `upstream` alias and the `config.openai.json` resolution are kept and tested |
 
+## Integration
+
+The batches were developed in an isolated git worktree
+(`.worktrees/arch`, branch `refactor/architecture-convergence`) so the main
+checkout stayed untouched until each batch had passed `npm run check` and
+`npm test`. The branch was fast-forwarded into `main` after an independent
+review; the worktree and the merged branch were then removed, so the final state
+is plain `main` history with one commit per batch.
+
 ## Backlog and open questions
 
-See `BACKLOG.md`.
+See `BACKLOG.md` for the open, ranked work and the items that need a product
+decision before any further change.
