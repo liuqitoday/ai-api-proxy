@@ -1,0 +1,113 @@
+{
+  "host": {
+    "type": "string",
+    "default": "127.0.0.1",
+    "maxLength": 255,
+    "nonEmpty": true,
+    "restart": true,
+    "description": "Listening address; anything but loopback requires an access token"
+  },
+  "port": {
+    "type": "integer",
+    "default": 3000,
+    "min": 1,
+    "max": 65535,
+    "restart": true,
+    "description": "Listening port"
+  },
+  "apiBase": {
+    "type": "url",
+    "default": "https://api.openai.com",
+    "restart": false,
+    "legacyAlias": "upstream",
+    "description": "Upstream service root URL"
+  },
+  "apiKey": {
+    "type": "string",
+    "default": "",
+    "maxLength": 4096,
+    "restart": false,
+    "secret": true,
+    "description": "Upstream API key"
+  },
+  "proxyAccessToken": {
+    "type": "string",
+    "default": "",
+    "maxLength": 4096,
+    "restart": false,
+    "secret": true,
+    "description": "Token callers must send as x-proxy-token"
+  },
+  "allowRemoteAccess": {
+    "type": "boolean",
+    "default": false,
+    "restart": true,
+    "description": "Permit binding to a non-loopback address (requires proxyAccessToken)"
+  },
+  "organization": {
+    "type": "string",
+    "default": "",
+    "maxLength": 4096,
+    "restart": false,
+    "description": "Optional OpenAI organization header"
+  },
+  "project": {
+    "type": "string",
+    "default": "",
+    "maxLength": 4096,
+    "restart": false,
+    "description": "Optional OpenAI project header"
+  },
+  "logFile": {
+    "type": "logpath",
+    "default": "proxy.log",
+    "maxLength": 1024,
+    "restart": false,
+    "description": "Log file path, resolved inside the project directory"
+  },
+  "maxLogFileBytes": {
+    "type": "integer",
+    "default": 52428800,
+    "min": 1048576,
+    "max": 1073741824,
+    "restart": false,
+    "description": "Rotate the log file to .1 when it would exceed this size"
+  },
+  "timeoutMs": {
+    "type": "integer",
+    "default": 300000,
+    "min": 1000,
+    "max": 3600000,
+    "restart": false,
+    "description": "Upstream request timeout"
+  },
+  "bodyLimit": {
+    "type": "size",
+    "default": "10mb",
+    "maxLength": 32,
+    "restart": true,
+    "description": "Maximum accepted JSON request body"
+  },
+  "ringBufferSize": {
+    "type": "integer",
+    "default": 500,
+    "min": 1,
+    "max": 5000,
+    "restart": false,
+    "description": "Number of request records kept in memory"
+  },
+  "maxCaptureBytes": {
+    "type": "integer",
+    "default": 1048576,
+    "min": 16384,
+    "max": 10485760,
+    "restart": false,
+    "description": "Capture bound per request/response body"
+  },
+  "enableFileLogging": {
+    "type": "boolean",
+    "default": true,
+    "restart": false,
+    "description": "Write the file log at all"
+  }
+}

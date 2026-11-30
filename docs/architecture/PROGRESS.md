@@ -103,7 +103,42 @@ timeouts, and rejected-request records.
 Effects: the record lifecycle has one owner; adding a statistic to a record is a
 change in `records.js` plus `serializers` (batch 3), not in two request paths.
 
-## Batch 3 — HTTP layer + composition root + config schema (pending)
+## Batch 3 — HTTP layer + composition root + config schema (commit `refactor(http)`)
+
+Delivered:
+
+- `lib/app.js` went from 468 lines / 7 mixed responsibilities to a ~140-line
+  composition root: it validates the bind configuration, builds the store, the
+  logger, the WebSocket hub, then mounts the HTTP layers. No route semantics,
+  record shape, logging policy or access policy live in it any more.
+- `lib/http/` — the transport layer:
+  - `security.js`: loopback detection, Host-header check, same-origin WebSocket
+    check, constant-time token comparison, security headers, management guard,
+    proxy access guard, remote-binding assertion. One definition of "local".
+  - `websocket.js`: the hub (admission, slow-client eviction, fan-out, close).
+  - `serializers.js`: `toSummary` / `toDetail` / `parseLimit` — pure projections
+    over stored records. `toDetail` no longer mutates the store (the old code
+    deleted `requestBody`/`responseBody` from live records and invented
+    `_hasDetail`/`*Preview` flags; the store could be corrupted by a GET).
+  - `management.js`: the `/__api` router (config, requests, stats, replay).
+  - `errors.js`: the body-parse rejection middleware (record + protocol-shaped
+    answer), moved out of the app factory.
+- `lib/log.js`: the async, size-rotated file logger. `log.flush()` replaces the
+  `logQueue` promise hand-off into `close()`.
+- `lib/config-schema.json` + rewritten `lib/config.js`: defaults, bounds,
+  secret flags, restart requirements, legacy aliases and public/secret
+  projection are derived from the schema (one type-driven validator table).
+  `GET /__api/config` now also returns `schema` and `restartFields` so the
+  dashboard can stop hard-coding defaults and restart warnings (consumed in
+  batch 6).
+- Removed the silent `config.openai.json` fallback: startup fails with an
+  explicit message naming the replacement (recorded in BACKLOG `[?] A`).
+- `test/serializers.test.js`, config schema tests, and an end-to-end config API
+  test (secret masking, schema exposure, ring-buffer resize on save).
+
+Effects: `/__api/requests/:id` no longer mutates records; config defaults exist
+once; adding a config field is a schema entry plus no TS/UI edits (once batch 6
+renders the form from the schema).
 
 ## Batch 4 — Legacy entries as compatibility modes (pending)
 

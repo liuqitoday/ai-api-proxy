@@ -91,7 +91,7 @@ interface, the teeing is the adapter.
 
 ## ADR-005 — Config schema as data, validation in one module
 
-**Status:** accepted (batch 3).
+**Status:** accepted (batch 3, implemented).
 
 `normalizeConfig` hard-coded defaults, key sets, and validation rules; the
 dashboard hard-coded field defaults and required-restart fields in a second
@@ -124,7 +124,7 @@ headers. Keep zero-build: native ES modules, no bundler.
 
 ## ADR-007 — Record shape is a contract, owned by serializers
 
-**Status:** accepted (batch 2).
+**Status:** accepted (batch 3, implemented for the serializers; record shape in batch 2).
 
 The list endpoint hand-picked 15 fields, the detail endpoint mutated the stored
 record in place with `_hasDetail`, `requestBodyPreview`, `*DetailTruncated`;

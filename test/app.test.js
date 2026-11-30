@@ -302,3 +302,43 @@ test('streamed deltas reach the dashboard over the websocket', async t => {
   assert.equal(details.length, 1);
   assert.deepEqual(details[0].data.responseBody.choices[0].message.content, 'alpha beta gamma');
 });
+
+test('the config API masks secrets, exposes the schema, and applies updates', async t => {
+  const upstream = await startUpstream();
+  const saved = [];
+  const app = createApp({ ...BASE_CONFIG, apiBase: upstream.url, ringBufferSize: 50 }, {
+    saveConfig: changes => {
+      saved.push(changes);
+      return { ...BASE_CONFIG, apiBase: upstream.url, ringBufferSize: 50, ...changes };
+    },
+  });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  t.after(async () => {
+    await app.close();
+    await upstream.close();
+  });
+
+  const config = await (await fetch(`${base}/__api/config`)).json();
+  assert.equal(config.hasApiKey, true);
+  assert.equal(config.hasProxyAccessToken, false);
+  assert.equal(config.apiKey, '');
+  assert.equal('proxyAccessToken' in config, false);
+  assert.doesNotMatch(JSON.stringify(config), /upstream-secret/);
+  assert.ok(Array.isArray(config.schema));
+  assert.ok(config.restartFields.includes('port'));
+  assert.equal(config.schema.find(entry => entry.key === 'apiKey').secret, true);
+
+  const update = await fetch(`${base}/__api/config`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ringBufferSize: 20, apiKey: '' }),
+  });
+  assert.equal(update.status, 200);
+  const payload = await update.json();
+  assert.equal(payload.config.ringBufferSize, 20);
+  assert.equal(payload.config.hasApiKey, true, 'an empty apiKey keeps the configured secret');
+  assert.equal(app.getConfig().ringBufferSize, 20);
+  assert.equal(app.store.maxSize, 20);
+  assert.equal(saved[0].apiKey, undefined, 'the empty password field is not persisted');
+});

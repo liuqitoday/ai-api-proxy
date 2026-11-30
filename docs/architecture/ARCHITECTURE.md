@@ -4,8 +4,8 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged through batch 2. Batches 3–7 extend it with the HTTP layer,
-legacy entry points, dashboard assets, and enforcement checks.
+Status: converged through batch 3. Batches 4–7 extend it with legacy entry
+points, dashboard assets, and enforcement checks.
 
 ## What the product is
 
@@ -32,7 +32,12 @@ bin / server.js                  composition root (process wiring only)
       │
 lib/app.js                       application factory: HTTP server, auth,
       │                          WebSocket hub, management API, routes
-      ├── lib/http/*             transport-only modules (never import proxy/store semantics)
+      ├── lib/http/*             transport-only modules (never import store semantics)
+      │     ├── security.js      access policy (loopback, token, headers)
+      │     ├── websocket.js     dashboard push hub
+      │     ├── serializers.js   record projections (summary/detail)
+      │     ├── management.js    /__api router
+      │     └── errors.js        body-parse rejection middleware
       │
       ├── lib/proxy/*            request pipeline
       │     ├── upstream.js      one upstream exchange (timeout, abort, capture, assembly)
@@ -46,7 +51,9 @@ lib/app.js                       application factory: HTTP server, auth,
       │     └── lib/pricing.js   model pricing + cost
       │
       ├── lib/store.js           ring buffer + live stats (no HTTP types)
-      └── lib/config.js          config schema, validation, persistence, masking
+      ├── lib/config.js          config schema (config-schema.json), validation,
+      │                          persistence, masking
+      └── lib/log.js             async, size-rotated file log
 ```
 
 Hard rules enforced by `test/architecture.test.js` and
@@ -59,7 +66,9 @@ Hard rules enforced by `test/architecture.test.js` and
 3. Only `lib/app.js` and the HTTP modules may import `express`/`ws`.
 4. Route knowledge (path, label, card class, protocol error shape, SSE
    assembler, chunk parser) lives **only** in `lib/protocol/index.js`.
-5. Records are written only through `lib/proxy/records.js`.
+5. Records are written only through `lib/proxy/records.js`; the management API
+   only reads them through `lib/http/serializers.js`.
+6. "Is this request local?" is answered only by `lib/http/security.js`.
 
 ## State ownership
 
@@ -68,8 +77,8 @@ Hard rules enforced by `test/architecture.test.js` and
 | Runtime config | closure in `createApp` (initialised by `lib/config.js`) | process |
 | Config on disk | `lib/config.js` (`saveConfig`) | persistent |
 | Request records + counters | `lib/store.js` | process (ring buffer) |
-| Dashboard WebSocket clients | `lib/app.js` (hub) | process |
-| Log write queue | `lib/app.js` (logger module) | process |
+| Dashboard WebSocket clients | `lib/http/websocket.js` | process |
+| Log write queue | `lib/log.js` | process |
 | Per-request capture buffers | `lib/proxy/upstream.js`, local to one call | one request |
 
 There is no shared mutable state across modules besides the store and config
@@ -86,7 +95,7 @@ global.
 | Request record shape, completion (previews, token usage, cost), publication | `lib/proxy/records.js` |
 | Header forwarding, masking, replay header rebuild | `lib/proxy/headers.js` |
 | Replay path | `lib/proxy/replay.js` |
-| Config schema + defaults + validation + masking | `lib/config.js` (with `lib/config-schema.json` as the data SSOT) |
+| Config schema + defaults + validation + masking | `lib/config-schema.json` (data) via `lib/config.js` (rules) |
 | Model pricing | `lib/pricing.js` |
 | Preview text | `lib/preview.js` |
 | Record shape returned by `/__api/requests` and `/:id` | `lib/http/serializers.js` |
@@ -94,8 +103,8 @@ global.
 ## Error handling
 
 - Body-parse failures (invalid JSON / over limit) never reach a route handler;
-  `lib/http/management.js`'s error middleware records them and answers in the
-  route's protocol shape (from `lib/protocol.js`).
+  `lib/http/errors.js` records them and answers in the route's protocol shape
+  (from `lib/protocol/index.js`).
 - Upstream failures return 502 with `{ error: 'upstream request failed', details }`.
 - Client disconnects abort the upstream request; the record is completed with a
   502 and the disconnect message.
@@ -104,7 +113,7 @@ global.
 ## Observability
 
 - File log: append-only, size-rotated to `.1`, bounded by `maxCaptureBytes`.
-  Canonical implementation: `lib/app.js` logger (batch 4 moves it to `lib/log.js`).
+  Canonical implementation: `lib/log.js`.
 - Live push: `stream-chunk` (batched per upstream read), `request-detail`,
   `config-updated`, `requests-cleared`.
 - Dashboard polling is a fallback only when the WebSocket is down.
