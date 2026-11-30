@@ -174,7 +174,26 @@ product uses (cost, records, abort/timeout handling) instead of a parallel one.
 
 Deleted net: ~1,000 lines of duplicate engine code.
 
-## Batch 5 — Dashboard assets (pending)
+## Batch 5 — Dashboard assets (commit `refactor(dashboard-assets)`)
+
+Delivered:
+
+- `public/dashboard.html`: 1,594 lines of markup + inline CSS + inline JS →
+   137 lines of markup only.
+- `public/dashboard/dashboard.css`: the design system, extracted unchanged.
+- `public/dashboard/main.js`: the dashboard controller, extracted as an ES
+   module (`<script type="module">`), so it is a real file that `node --check`
+   covers and that a later batch can split further.
+- The CSP no longer needs `script-src 'unsafe-inline'`/`style-src
+   'unsafe-inline'` for the dashboard; both are documented exceptions kept only
+   for the inline `style=""` attributes the cards still use (batch 6 removes the
+   last of them if the markup stays attribute-free).
+- New `test/dashboard-assets.test.js`: asserts the page has no inline
+   style/script, that every `/assets/…` reference exists on disk, that each asset
+   is actually served, and that `express.static` cannot be escaped (`../`, `//`).
+
+No visual or behavioural change: the same markup, same CSS text, same script
+text, now served as three files.
 
 ## Batch 6 — Dashboard modules (pending)
 

@@ -4,8 +4,8 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged through batch 4. Batches 5–7 extend it with dashboard assets,
-dashboard modules, and enforcement checks.
+Status: converged through batch 5. Batches 6–7 extend it with dashboard modules
+and enforcement checks.
 
 ## What the product is
 

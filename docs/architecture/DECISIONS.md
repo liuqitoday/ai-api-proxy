@@ -111,15 +111,16 @@ product question, logged in `BACKLOG.md`, section "需要产品决策".
 
 ## ADR-006 — Dashboard is a static asset, served by path
 
-**Status:** accepted (planned batch 5).
+**Status:** accepted, implemented in batch 5.
 
 The 1,600-line `public/dashboard.html` inlines CSS and JS. It cannot be linted,
 cannot be unit-tested, and every UI change touches one huge file. The CSP already
 allows `script-src 'self'`.
 
-**Decision:** serve `public/dashboard.html` (markup only), `public/dashboard.css`,
-and ES modules under `public/dashboard/`. Serve with cache-busting-friendly
-headers. Keep zero-build: native ES modules, no bundler.
+**Decision:** serve `public/dashboard.html` (markup only) plus
+`public/dashboard/dashboard.css` and `public/dashboard/main.js`, under
+`/assets/dashboard/`. Keep zero-build: native ES modules, no bundler, no
+external CDN.
 
 ---
 
