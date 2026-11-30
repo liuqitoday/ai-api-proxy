@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { assembleStreamToJSON, parseAnthropicStreamChunks } = require('../lib/sse');
+const { assembleAnthropicMessageStream, parseAnthropicStreamChunks } = require('../lib/protocol/sse');
 
 function sse(events) {
   return events.map(({ event, data }) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
@@ -15,14 +15,14 @@ const MESSAGE_START = {
 };
 
 test('a message_start event produces a message', () => {
-  const message = assembleStreamToJSON(sse([MESSAGE_START]));
+  const message = assembleAnthropicMessageStream(sse([MESSAGE_START]));
   assert.equal(message.id, 'msg_1');
   assert.equal(message.model, 'claude-sonnet-4-6');
   assert.deepEqual(message.content, []);
 });
 
 test('a mid-stream error is kept next to the partial answer', () => {
-  const message = assembleStreamToJSON(sse([
+  const message = assembleAnthropicMessageStream(sse([
     MESSAGE_START,
     { event: 'content_block_start', data: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } },
     { event: 'content_block_delta', data: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'partial answer' } } },
@@ -34,7 +34,7 @@ test('a mid-stream error is kept next to the partial answer', () => {
 });
 
 test('an error-only stream keeps the error instead of being discarded', () => {
-  const message = assembleStreamToJSON(sse([
+  const message = assembleAnthropicMessageStream(sse([
     { event: 'error', data: { type: 'error', error: { type: 'rate_limit_error', message: 'rate limit reached' } } },
   ]));
 
@@ -43,7 +43,7 @@ test('an error-only stream keeps the error instead of being discarded', () => {
 });
 
 test('tool arguments survive a stream that ends before the block closes', () => {
-  const message = assembleStreamToJSON(sse([
+  const message = assembleAnthropicMessageStream(sse([
     MESSAGE_START,
     { event: 'content_block_start', data: { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'search_repo', input: {} } } },
     { event: 'content_block_delta', data: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"query":"half' } } },
@@ -55,7 +55,7 @@ test('tool arguments survive a stream that ends before the block closes', () => 
 });
 
 test('a closed tool block is still parsed into input, not left partial', () => {
-  const message = assembleStreamToJSON(sse([
+  const message = assembleAnthropicMessageStream(sse([
     MESSAGE_START,
     { event: 'content_block_start', data: { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'search_repo', input: {} } } },
     { event: 'content_block_delta', data: { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"query":"websocket"}' } } },
@@ -67,9 +67,9 @@ test('a closed tool block is still parsed into input, not left partial', () => {
 });
 
 test('a payload with no recognisable event yields nothing so the raw stream can be kept', () => {
-  assert.equal(assembleStreamToJSON('this is not SSE formatted at all\njust lines\n'), null);
-  assert.equal(assembleStreamToJSON(''), null);
-  assert.equal(assembleStreamToJSON('event: ping\ndata: {"type":"ping"}\n\n'), null);
+  assert.equal(assembleAnthropicMessageStream('this is not SSE formatted at all\njust lines\n'), null);
+  assert.equal(assembleAnthropicMessageStream(''), null);
+  assert.equal(assembleAnthropicMessageStream('event: ping\ndata: {"type":"ping"}\n\n'), null);
 });
 
 test('an anthropic error event is surfaced to the live panel', () => {

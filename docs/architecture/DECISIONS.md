@@ -53,14 +53,15 @@ everything may import `lib/protocol.js`; it imports nothing from `lib/`.
 **Status:** accepted (batch 1).
 
 `lib/sse.js` held the canonical assemblers, while `server-anthropic.js` and
-`server-openai.js` carried byte-identical copies of `assembleStreamToJSON`,
-`extractChatCompletionFromStream`, `extractResponseFromStream`,
-`splitSSEBlocks`, and `tryParseJson`. The raw entry point spun its own stream
-loop.
+`server-openai.js` carried byte-identical copies of the same functions
+(`assembleStreamToJSON`, `extractChatCompletionFromStream`,
+`extractResponseFromStream`, `splitSSEBlocks`, `tryParseJson`). The raw entry
+point spun its own stream loop.
 
-**Decision:** `lib/protocol/sse.js` is the only SSE implementation. Batch 4 deletes
-the copies. The final file name in batch 1 is `lib/protocol.js` + `lib/protocol/sse.js`
-(see `ARCHITECTURE.md` for the exact layout actually delivered).
+**Decision:** `lib/protocol/sse.js` is the only SSE implementation, exposed
+through `lib/protocol/index.js` (route-agnostic; the route-to-parser mapping is
+owned by the registry, not by this file). Batch 4 deletes the copies in the
+legacy entry points.
 
 ---
 

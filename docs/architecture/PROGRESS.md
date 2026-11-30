@@ -46,21 +46,40 @@ Inventory of the codebase as found:
 Delivered: `ARCHITECTURE.md`, `DECISIONS.md` (ADR-001…008), `BACKLOG.md`,
 this file.
 
-## Batch 1 — Canonical route registry + protocol module
+## Batch 1 — Canonical route registry + protocol module (commit `refactor(protocol)`)
 
-(see below when closed)
+Delivered:
 
-## Batch 2 — Proxy pipeline split
+- `lib/protocol/index.js` is the only place that knows the served routes. Each
+   entry: `route`, `label`, `protocol`, `cardClass`, `errorBody`, `assembleStream`,
+   `parseStreamChunks`. `getRoute`, `selectRoutes`, `shortLabel`,
+   `errorBodyForRoute` replace the ad-hoc lookups.
+- `lib/sse.js` → `lib/protocol/sse.js`, exports renamed to their semantic names
+   (`assembleAnthropicMessageStream`, `assembleChatCompletionStream`,
+   `assembleResponsesStream`, `extractTokenUsage`). The internal helpers
+   (`tryParseJson`, `tryParseStreamLine`) stay private.
+- Deleted from `lib/app.js`: the hard-coded route table and `protocolErrorBody`.
+- Deleted from `lib/proxy.js`: the two `if/else` dispatch chains
+   (`getStreamChunkParser`, `getStreamAssembler`); the middleware now reads the
+   registry entry once.
+- `test/protocol.test.js` locks the registry contract; `test/sse.test.js`
+   imports the canonical module.
+- `npm run check` covers the new files.
 
-## Batch 3 — HTTP layer + composition root + config schema
+Effects: adding or removing a route is one registry entry. The dashboard still
+has its own copy of route labels/classes — batch 6 removes that.
 
-## Batch 4 — Legacy entries as compatibility modes
+## Batch 2 — Proxy pipeline split (pending)
 
-## Batch 5 — Dashboard assets
+## Batch 3 — HTTP layer + composition root + config schema (pending)
 
-## Batch 6 — Dashboard modules
+## Batch 4 — Legacy entries as compatibility modes (pending)
 
-## Batch 7 — Enforceable architecture + docs
+## Batch 5 — Dashboard assets (pending)
+
+## Batch 6 — Dashboard modules (pending)
+
+## Batch 7 — Enforceable architecture + docs (pending)
 
 ## Backlog and open questions
 
