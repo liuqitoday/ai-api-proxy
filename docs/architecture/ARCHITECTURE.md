@@ -1,0 +1,106 @@
+# Architecture Map
+
+This file is the authoritative description of how `ai-api-proxy` is put
+together. When code and this document disagree, one of them is a bug: fix the
+one that is wrong in the same pull request.
+
+Status: converged through batch 3. Batches 4–7 extend it with legacy entry
+points, dashboard assets, and enforcement checks.
+
+## What the product is
+
+A single-process, local-first **AI API debugging proxy**. It exposes three
+upstream-compatible POST routes, mirrors every exchange into an in-memory ring
+buffer, estimates cost, streams a live view over WebSocket, and serves an
+operator dashboard. It is explicitly *not* a production API gateway: there is
+no rate limiting, retries, or multi-upstream routing.
+
+Routes (contract with clients):
+
+| Route | Protocol family |
+| --- | --- |
+| `POST /v1/messages` | Anthropic Messages |
+| `POST /v1/responses` | OpenAI Responses |
+| `POST /v1/chat/completions` | OpenAI Chat Completions |
+
+Management API (`/__api/*`), the WebSocket, and the dashboard are loopback-only.
+
+## Layers and dependency direction
+
+```
+bin / server.js                  composition root (process wiring only)
+      │
+lib/app.js                       application factory: HTTP server, auth,
+      │                          WebSocket hub, management API, routes
+      ├── lib/http/*             transport-only modules (never import proxy/store semantics)
+      │
+      ├── lib/proxy/*            request pipeline: upstream exchange, capture, records, replay
+      │     ├── lib/protocol.js  canonical route registry + SSE/usage/error-shape per route
+      │     ├── lib/preview.js   preview text
+      │     └── lib/pricing.js   model pricing + cost
+      │
+      ├── lib/store.js           ring buffer + live stats (no HTTP types)
+      └── lib/config.js          config schema, validation, persistence, masking
+```
+
+Hard rules enforced by `test/architecture.test.js` and
+`scripts/check-architecture.js`:
+
+1. Import direction is one-way: `http → proxy → protocol/preview/pricing`,
+   `store` and `config` are leaves. No cycles.
+2. `lib/store.js`, `lib/config.js`, `lib/pricing.js`, `lib/preview.js`,
+   `lib/protocol.js` must not import `express`, `http`, or `ws`.
+3. Only `lib/app.js` and the HTTP modules may import `express`/`ws`.
+4. Route knowledge (path, label, card class, protocol error shape, SSE
+   assembler, chunk parser) lives **only** in `lib/protocol.js`.
+
+## State ownership
+
+| State | Owner | Lifetime |
+| --- | --- | --- |
+| Runtime config | closure in `createApp` (initialised by `lib/config.js`) | process |
+| Config on disk | `lib/config.js` (`saveConfig`) | persistent |
+| Request records + counters | `lib/store.js` | process (ring buffer) |
+| Dashboard WebSocket clients | `lib/app.js` (hub) | process |
+| Log write queue | `lib/app.js` (logger module) | process |
+| Per-request capture buffers | `lib/proxy/upstream.js`, local to one call | one request |
+
+There is no shared mutable state across modules besides the store and config
+closures handed to `createApp` by its composition root. Nothing else keeps a
+global.
+
+## Canonical implementations (single source of truth)
+
+| Concept | Canonical home |
+| --- | --- |
+| Route registry (path, label, protocol family, error body, stream parsers) | `lib/protocol.js` |
+| SSE block parsing / stream assembly / live chunk parsing / usage extraction | `lib/protocol/sse.js`, exposed via `lib/protocol.js` |
+| Upstream request execution (timeout, abort, capture cap, assembler selection) | `lib/proxy/upstream.js` |
+| Request record completion (previews, token usage, cost) | `lib/proxy/records.js` |
+| Header forwarding, masking, replay header rebuild | `lib/proxy/headers.js` |
+| Replay path | `lib/proxy/replay.js` |
+| Config schema + defaults + validation + masking | `lib/config.js` (with `lib/config-schema.json` as the data SSOT) |
+| Model pricing | `lib/pricing.js` |
+| Preview text | `lib/preview.js` |
+| Record shape returned by `/__api/requests` and `/:id` | `lib/http/serializers.js` |
+
+## Error handling
+
+- Body-parse failures (invalid JSON / over limit) never reach a route handler;
+  `lib/http/management.js`'s error middleware records them and answers in the
+  route's protocol shape (from `lib/protocol.js`).
+- Upstream failures return 502 with `{ error: 'upstream request failed', details }`.
+- Client disconnects abort the upstream request; the record is completed with a
+  502 and the disconnect message.
+- Mid-stream upstream errors are preserved inside the assembled response body.
+
+## Observability
+
+- File log: append-only, size-rotated to `.1`, bounded by `maxCaptureBytes`.
+  Canonical implementation: `lib/app.js` logger (batch 4 moves it to `lib/log.js`).
+- Live push: `stream-chunk` (batched per upstream read), `request-detail`,
+  `config-updated`, `requests-cleared`.
+- Dashboard polling is a fallback only when the WebSocket is down.
+
+See `DECISIONS.md` for why each boundary exists, and `PROGRESS.md` for the
+batch history.

@@ -1,0 +1,147 @@
+# Architecture Decision Records
+
+One entry per decision that constrains future work. Decisions marked
+**guarded** need a product decision before they can be revisited.
+
+---
+
+## ADR-001 — One unified entry point; legacy entries become compatibility modes
+
+**Status:** accepted (batch 0), implemented in batch 4.
+
+`server.js` is the product. `server-anthropic.js`, `server-openai.js`, and
+`server-raw.js` duplicate the proxy engine (`fetch` loop, SSE parsing, logging)
+with divergent behaviour (no cost, no record store, different headers, sync
+logging, no read timeout). They are documented in the README as "old entries
+still usable".
+
+**Decision:** keep the documented command surface (`npm run start:anthropic`,
+`start:openai`, `start:raw`) but re-implement it as thin launchers that construct
+the canonical app with a route subset and a raw-logging profile. No second
+proxy engine may exist.
+
+**Consequence:** `lib/app.js` must accept an option for the served route subset
+and the log profile. `server-anthropic.js` keeps its documented quirk of writing
+to `logFile` from `config.json` without touching the record store's features.
+
+---
+
+## ADR-002 — `lib/protocol.js` is the only place that knows routes
+
+**Status:** accepted (batch 1).
+
+Previously the route table, per-route assembler selection, per-route chunk
+parser selection, and per-route protocol error shape were spread across
+`lib/app.js`, `lib/proxy.js`, and two `if/else` chains, plus two independent
+implementations of the same tables in the dashboard JS. Adding a route meant
+editing four files.
+
+**Decision:** one registry entry per route:
+
+```js
+{ route, label, protocol, errorBody, assembler, chunkParser }
+```
+
+`protocol` (`anthropic` | `openai`) is the semantic family; the other fields are
+derived from it by small, pure helpers in the same module. Import direction:
+everything may import `lib/protocol.js`; it imports nothing from `lib/`.
+
+---
+
+## ADR-003 — SSE parsing is one canonical implementation
+
+**Status:** accepted (batch 1).
+
+`lib/sse.js` held the canonical assemblers, while `server-anthropic.js` and
+`server-openai.js` carried byte-identical copies of `assembleStreamToJSON`,
+`extractChatCompletionFromStream`, `extractResponseFromStream`,
+`splitSSEBlocks`, and `tryParseJson`. The raw entry point spun its own stream
+loop.
+
+**Decision:** `lib/protocol/sse.js` is the only SSE implementation. Batch 4 deletes
+the copies. The final file name in batch 1 is `lib/protocol.js` + `lib/protocol/sse.js`
+(see `ARCHITECTURE.md` for the exact layout actually delivered).
+
+---
+
+## ADR-004 — Deep proxy pipeline instead of one middleware
+
+**Status:** accepted (batch 2).
+
+`createProxyMiddleware` was ~200 lines mixing Express plumbing, upstream I/O,
+stream teeing, backpressure, record completion, logging, and error responses;
+`app.js` re-implemented the replay path by hand with a second copy of the
+"perform request → write record → broadcast" sequence.
+
+**Decision:** split into deep modules with narrow interfaces:
+
+- `proxy/upstream.request()` — one upstream exchange, returns a captured result.
+- `proxy/records.complete()` / `start()` — the only way a record is written.
+- `proxy/headers.*` — header policy in one place.
+- `proxy/replay.run()` — the replay use case, reusing the three above.
+- `proxy/middleware.js` — Express adapter only: status/header teeing, backpressure,
+  live chunk broadcasting, error mapping.
+
+The `onChunk`/`onResponse` hooks stay on `upstream.request()` because the
+middleware needs streaming teeing and the replay path does not: the hook is the
+interface, the teeing is the adapter.
+
+---
+
+## ADR-005 — Config schema as data, validation in one module
+
+**Status:** accepted (batch 3).
+
+`normalizeConfig` hard-coded defaults, key sets, and validation rules; the
+dashboard hard-coded field defaults and required-restart fields in a second
+place; `getConfigPath` silently preferred `config.openai.json`.
+
+**Decision:** `lib/config-schema.json` lists each field's type, default,
+bounds, restart requirement, and visibility (public/secret). `lib/config.js`
+implements the validation rules once. `GET /__api/config` and `PUT` behaviour
+derive from the schema. The legacy `config.openai.json` probe is removed;
+using it now errors with an explicit message instead of silently changing the upstream.
+
+**Guarded:** whether to keep supporting `config.openai.json` at all is a
+product question, logged in `BACKLOG.md`, section "需要产品决策".
+
+---
+
+## ADR-006 — Dashboard is a static asset, served by path
+
+**Status:** accepted (planned batch 5).
+
+The 1,600-line `public/dashboard.html` inlines CSS and JS. It cannot be linted,
+cannot be unit-tested, and every UI change touches one huge file. The CSP already
+allows `script-src 'self'`.
+
+**Decision:** serve `public/dashboard.html` (markup only), `public/dashboard.css`,
+and ES modules under `public/dashboard/`. Serve with cache-busting-friendly
+headers. Keep zero-build: native ES modules, no bundler.
+
+---
+
+## ADR-007 — Record shape is a contract, owned by serializers
+
+**Status:** accepted (batch 2).
+
+The list endpoint hand-picked 15 fields, the detail endpoint mutated the stored
+record in place with `_hasDetail`, `requestBodyPreview`, `*DetailTruncated`;
+the dashboard interpreted truncation flags independently in three functions.
+The store could be corrupted through the detail endpoint (it deleted fields from
+records in `byId`).
+
+**Decision:** `proxy/records` defines the stored record; `http/serializers` defines
+two projections (`summary`, `detail`) over it, never mutating the record. The
+dashboard consumes only those projections.
+
+---
+
+## ADR-008 — Enforceable architecture
+
+**Status:** accepted (planned batch 7).
+
+Architecture rules are checked by `scripts/check-architecture.js` (import graph,
+layer directions, banned modules) and by contract tests; `npm run check`
+and `npm test` run both. A rule that is not executable is a suggestion, not a
+constraint.
