@@ -5,7 +5,8 @@
     "maxLength": 255,
     "nonEmpty": true,
     "restart": true,
-    "description": "Listening address; anything but loopback requires an access token"
+    "description": "Listening address; anything but loopback requires an access token",
+    "label": "Host"
   },
   "port": {
     "type": "integer",
@@ -13,14 +14,16 @@
     "min": 1,
     "max": 65535,
     "restart": true,
-    "description": "Listening port"
+    "description": "Listening port",
+    "label": "Port"
   },
   "apiBase": {
     "type": "url",
     "default": "https://api.openai.com",
     "restart": false,
     "legacyAlias": "upstream",
-    "description": "Upstream service root URL"
+    "description": "Upstream service root URL",
+    "label": "Upstream URL"
   },
   "apiKey": {
     "type": "string",
@@ -28,7 +31,8 @@
     "maxLength": 4096,
     "restart": false,
     "secret": true,
-    "description": "Upstream API key"
+    "description": "Upstream API key",
+    "label": "API Key"
   },
   "proxyAccessToken": {
     "type": "string",
@@ -36,34 +40,41 @@
     "maxLength": 4096,
     "restart": false,
     "secret": true,
-    "description": "Token callers must send as x-proxy-token"
+    "description": "Token callers must send as x-proxy-token",
+    "label": "Proxy Access Token"
   },
   "allowRemoteAccess": {
     "type": "boolean",
     "default": false,
     "restart": true,
-    "description": "Permit binding to a non-loopback address (requires proxyAccessToken)"
+    "description": "Permit binding to a non-loopback address (requires proxyAccessToken)",
+    "label": "Allow Remote Access"
   },
   "organization": {
     "type": "string",
     "default": "",
     "maxLength": 4096,
     "restart": false,
-    "description": "Optional OpenAI organization header"
+    "description": "Optional OpenAI organization header",
+    "label": "Organization",
+    "allowEmpty": true
   },
   "project": {
     "type": "string",
     "default": "",
     "maxLength": 4096,
     "restart": false,
-    "description": "Optional OpenAI project header"
+    "description": "Optional OpenAI project header",
+    "label": "Project",
+    "allowEmpty": true
   },
   "logFile": {
     "type": "logpath",
     "default": "proxy.log",
     "maxLength": 1024,
     "restart": false,
-    "description": "Log file path, resolved inside the project directory"
+    "description": "Log file path, resolved inside the project directory",
+    "label": "Log File"
   },
   "maxLogFileBytes": {
     "type": "integer",
@@ -71,7 +82,8 @@
     "min": 1048576,
     "max": 1073741824,
     "restart": false,
-    "description": "Rotate the log file to .1 when it would exceed this size"
+    "description": "Rotate the log file to .1 when it would exceed this size",
+    "label": "Max Log File Bytes"
   },
   "timeoutMs": {
     "type": "integer",
@@ -79,14 +91,16 @@
     "min": 1000,
     "max": 3600000,
     "restart": false,
-    "description": "Upstream request timeout"
+    "description": "Upstream request timeout",
+    "label": "Timeout (ms)"
   },
   "bodyLimit": {
     "type": "size",
     "default": "10mb",
     "maxLength": 32,
     "restart": true,
-    "description": "Maximum accepted JSON request body"
+    "description": "Maximum accepted JSON request body",
+    "label": "Body Limit"
   },
   "ringBufferSize": {
     "type": "integer",
@@ -94,7 +108,8 @@
     "min": 1,
     "max": 5000,
     "restart": false,
-    "description": "Number of request records kept in memory"
+    "description": "Number of request records kept in memory",
+    "label": "Ring Buffer Size"
   },
   "maxCaptureBytes": {
     "type": "integer",
@@ -102,12 +117,14 @@
     "min": 16384,
     "max": 10485760,
     "restart": false,
-    "description": "Capture bound per request/response body"
+    "description": "Capture bound per request/response body",
+    "label": "Max Capture Bytes"
   },
   "enableFileLogging": {
     "type": "boolean",
     "default": true,
     "restart": false,
-    "description": "Write the file log at all"
+    "description": "Write the file log at all",
+    "label": "Enable File Logging"
   }
 }

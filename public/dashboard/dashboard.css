@@ -125,6 +125,9 @@ main { display: flex; flex: 1; overflow: hidden; }
 }
 
 /* Filter bar */
+/* Route chips are generated at runtime; display: contents keeps them as direct
+   flex items of the bar so spacing matches the static status chips. */
+#routeFilters { display: contents; }
 .filter-bar {
   padding: 10px 20px;
   display: flex; gap: 2px; flex-wrap: wrap; align-items: center;

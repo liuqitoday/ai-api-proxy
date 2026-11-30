@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI API Proxy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='%23c2842e'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/assets/dashboard/dashboard.css">
 </head>
 <body>
@@ -20,10 +21,7 @@
   <div class="left-panel">
     <div class="filter-bar" id="filterBar">
       <span class="label">Route</span>
-      <span class="filter-chip active" data-filter="route" data-value="">All</span>
-      <span class="filter-chip" data-filter="route" data-value="/v1/messages">Messages</span>
-      <span class="filter-chip" data-filter="route" data-value="/v1/responses">Responses</span>
-      <span class="filter-chip" data-filter="route" data-value="/v1/chat/completions">Chat</span>
+      <span id="routeFilters"></span>
       <span class="filter-sep"></span>
       <span class="label">Status</span>
       <span class="filter-chip active" data-filter="status" data-value="">All</span>
@@ -113,18 +111,9 @@
   <div class="modal">
     <div class="modal-header"><h2>Settings</h2><button class="close-btn" id="closeSettingsBtn">&#x2715;</button></div>
     <div class="modal-body">
-      <div class="warning-banner" id="portWarning" style="display:none">Port and body limit changes require restart</div>
+      <div class="warning-banner" id="restartWarning" style="display:none"></div>
       <form id="settingsForm">
-        <div class="form-group"><label>Port</label><input type="number" name="port" min="1" max="65535"/></div>
-        <div class="form-group"><label>Upstream URL</label><input type="text" name="apiBase" placeholder="https://api.openai.com"/></div>
-        <div class="form-group"><label>API Key</label><input type="password" name="apiKey" placeholder="sk-..."/></div>
-        <div class="form-group"><label>Organization</label><input type="text" name="organization" placeholder="org-..."/></div>
-        <div class="form-group"><label>Project</label><input type="text" name="project" placeholder="proj-..."/></div>
-        <div class="form-group"><label>Timeout (ms)</label><input type="number" name="timeoutMs" min="1000"/></div>
-        <div class="form-group"><label>Body Limit</label><input type="text" name="bodyLimit" placeholder="10mb"/></div>
-        <div class="form-group"><label>Log File</label><input type="text" name="logFile" placeholder="proxy.log"/></div>
-        <div class="form-group"><label>Ring Buffer Size</label><input type="number" name="ringBufferSize" min="10" max="5000"/></div>
-        <div class="form-group"><div class="inline-check"><input type="checkbox" name="enableFileLogging" id="enableFileLogging"/><label for="enableFileLogging" style="margin:0">Enable File Logging</label></div></div>
+        <div id="settingsFields"></div>
       </form>
     </div>
     <div class="modal-footer">

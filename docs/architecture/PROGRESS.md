@@ -195,7 +195,43 @@ Delivered:
 No visual or behavioural change: the same markup, same CSS text, same script
 text, now served as three files.
 
-## Batch 6 — Dashboard modules (pending)
+## Batch 6 — Dashboard modules + schema-driven UI (commit `refactor(dashboard-modules)`)
+
+Delivered:
+
+- `public/dashboard/lib/` replaces the single 864-line controller with focused
+  ES modules, all with one-way imports (no cycles):
+  - `state.js` (the one mutable client store, including the selected detail
+    record that used to live as a hidden module-level variable),
+  - `dom.js`, `toast.js`, `format.js`, `api.js`,
+  - `routes.js` (route identity from `GET /__api/routes`), `filters.js`,
+  - `cards.js`, `detail.js`, `stream.js`, `stats.js`,
+  - `filter-bar.js`, `settings.js`, `actions.js`, `ws.js`.
+- `main.js` is now a composition root: DOMContentLoaded wiring, event
+  delegation and WebSocket message dispatch.
+- Route knowledge removed from the frontend: the filter chips are generated from
+  the server's protocol registry (`GET /__api/routes`), card colours and short
+  labels come from the same catalog. `test/dashboard-modules.test.js` fails if a
+  route path is hard-coded in any dashboard module.
+- Settings form generated from `GET /__api/config`'s `schema`: labels, types,
+  defaults, min/max, secret handling and restart requirements all come from
+  `lib/config-schema.json`. Adding a config field now needs no frontend edit.
+- Restart warning now lists the changed restart-only fields instead of
+  hard-coding `port`/`bodyLimit`; fixed a bug where a config key missing from
+  the payload was treated as a `true` checkbox.
+- Fixed a filter-bar bug: selecting a status chip deactivated the route chip
+  visually while the route filter remained active (chips are now grouped by
+  `data-filter`).
+- Added an inline SVG favicon (data URI) so the dashboard makes no 404 request.
+- Verified in headless Chrome (CDP): initial render, 2 seeded cards, single-click
+  expand, double-click detail, route/status filtering, settings open, restart
+  warning, save round-trip (server config updated, secret retained), tab switch,
+  WebSocket "live", computed styles applied — zero console errors.
+- New `test/dashboard-modules.test.js`: imports resolve inside the dashboard
+  tree, no cycles, no hard-coded route paths, catalog served matches the registry.
+
+Deleted: the 864-line inline controller and the hand-written 15-field settings
+form + 4 hard-coded route chips.
 
 ## Batch 7 — Enforceable architecture + docs (pending)
 

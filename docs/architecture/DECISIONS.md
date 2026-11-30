@@ -118,9 +118,11 @@ cannot be unit-tested, and every UI change touches one huge file. The CSP alread
 allows `script-src 'self'`.
 
 **Decision:** serve `public/dashboard.html` (markup only) plus
-`public/dashboard/dashboard.css` and `public/dashboard/main.js`, under
-`/assets/dashboard/`. Keep zero-build: native ES modules, no bundler, no
-external CDN.
+`public/dashboard/dashboard.css` and the ES modules under
+`public/dashboard/lib/`, under `/assets/dashboard/`. Keep zero-build: native ES
+modules, no bundler, no external CDN. The dashboard is a composition root
+(`main.js`) over focused modules; route identity and config metadata are fetched
+from the management API rather than duplicated in the page.
 
 ---
 
