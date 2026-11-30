@@ -118,7 +118,7 @@ global.
 | Route registry (path, label, protocol family, error body, stream parsers) | `lib/protocol/index.js` |
 | SSE block parsing / stream assembly / live chunk parsing / usage extraction | `lib/protocol/sse.js`, exposed via `lib/protocol/index.js` |
 | Upstream request execution (timeout, abort, capture cap, assembler selection) | `lib/proxy/upstream.js` |
-| Request record shape, completion (previews, token usage, cost), publication | `lib/proxy/records.js` |
+| Request record shape and lifecycle (start/complete/failure/replay) | `lib/proxy/records.js` |
 | Header forwarding, masking, replay header rebuild | `lib/proxy/headers.js` |
 | Replay path | `lib/proxy/replay.js` |
 | Config schema + defaults + validation + masking | `lib/config-schema.json` (data) via `lib/config.js` (rules) |

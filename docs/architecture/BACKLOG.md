@@ -30,12 +30,6 @@ an additive change behind one module.
 
 ## 需要产品决策 [?]
 
-### [?] A. `config.openai.json` removal
-Batch 3 removed the silent preference for `config.openai.json`; startup now
-fails with an explicit migration message. If a real caller depends on the old
-file, reverting is one commit, but it would reintroduce a second config source
-(SSOT violation). Current handling: removed, documented in README.
-
 ### [?] B. `upstream` config alias
 Documented legacy compatibility for old config files. Kept, normalised in one
 place, documented as deprecated. Removing it would be a breaking change for

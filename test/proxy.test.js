@@ -335,3 +335,27 @@ test('the shared request path assembles streams and reports the captured size', 
   assert.deepEqual(result.tokenUsage, { input_tokens: 3, output_tokens: 1, total_tokens: 4 });
   assert.equal(seen.join(''), rawStream);
 });
+
+test('the request capture respects the configured byte bound', async t => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async () => new Response(JSON.stringify({ id: 'resp_1' }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+
+  const store = createStore(10);
+  const middleware = makeMiddleware(store, {
+    apiBase: 'https://upstream.example',
+    timeoutMs: 2000,
+    maxCaptureBytes: 512,
+  });
+  const response = new FakeResponse();
+  await middleware(makeRequest({ model: 'gpt-test', input: 'z'.repeat(2048) }), response);
+
+  const record = store.getLatest(1)[0];
+  assert.equal(record.requestBodyTruncated, true);
+  assert.equal(record.requestBody._truncated, true);
+  assert.equal(record.requestBody._originalSizeBytes > 2048, true);
+  assert.equal(record.requestPreview.length, 80);
+});

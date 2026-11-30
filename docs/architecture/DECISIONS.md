@@ -100,13 +100,12 @@ dashboard hard-coded field defaults and required-restart fields in a second
 place; `getConfigPath` silently preferred `config.openai.json`.
 
 **Decision:** `lib/config-schema.json` lists each field's type, default,
-bounds, restart requirement, and visibility (public/secret). `lib/config.js`
-implements the validation rules once. `GET /__api/config` and `PUT` behaviour
-derive from the schema. The legacy `config.openai.json` probe is removed;
-using it now errors with an explicit message instead of silently changing the upstream.
-
-**Guarded:** whether to keep supporting `config.openai.json` at all is a
-product question, logged in `BACKLOG.md`, section "需要产品决策".
+bounds, restart requirement, label, and visibility (public/secret).
+`lib/config.js` implements the validation rules once. `GET /__api/config` and
+`PUT` behaviour derive from the schema. The historical `config.openai.json`
+preference is kept as an explicit, tested resolution rule (`getConfigPath`)
+because the repository shipped an example for it: one configuration source per
+process, but existing installations keep working.
 
 ---
 

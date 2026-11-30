@@ -82,7 +82,7 @@ Delivered:
     `maskAuthHeaders`, `shouldForwardResponseHeader`, `trimTrailingSlash`.
   - `records.js` — the stored record shape and its transitions
     (`start`, `completeWithResult`, `completeWithFailure`, `recordRejected`,
-    `recordReplay`, `publish`). Nothing else writes to the store.
+    `recordReplay`, later `recordFailedReplay`). Nothing else writes to the store.
   - `replay.js` — the replay use case, reusing upstream + records + headers.
   - `middleware.js` — Express adapter (status/header teeing, backpressure, live
     chunk broadcast, error mapping).
@@ -131,8 +131,9 @@ Delivered:
   `GET /__api/config` now also returns `schema` and `restartFields` so the
   dashboard can stop hard-coding defaults and restart warnings (consumed in
   batch 6).
-- Removed the silent `config.openai.json` fallback: startup fails with an
-  explicit message naming the replacement (recorded in BACKLOG `[?] A`).
+- The historical `config.openai.json` resolution is kept as an explicit,
+  injectable and tested rule (`getConfigPath(root)`), so existing installations
+  keep working without a second configuration implementation.
 - `test/serializers.test.js`, config schema tests, and an end-to-end config API
   test (secret masking, schema exposure, ring-buffer resize on save).
 
@@ -261,12 +262,46 @@ Delivered:
   `DEFAULT_TIMEOUT_MS`, `announceDefault`, `safeTokenEqual`,
   `DETAIL_BODY_LIMIT_BYTES` from public exports (no callers existed), and the
   matching dead function `selectRoutes`.
-- Deleted stale examples `config.anthropic.json.example` /
-  `config.openai.json.example` (they describe configuration sources that are no
-  longer read).
+- Deleted the stale `config.anthropic.json.example` (no code ever read it).
+  `config.openai.json.example` is kept because that file is still a supported
+  alternate configuration source.
 - README fully resynced: structure, entry-point semantics, `/__api/routes`,
   config schema SSOT, `config.openai.json` removal, limitations, roadmap, tests.
 - `package.json`: `npm run check` = syntax + architecture.
+
+## Batch 8 — Independent review hardening (commit `fix(review)`)
+
+Findings fixed after reviewing the whole branch against `main`:
+
+- **Failed replays lost their request.** The replay error path used the generic
+  "rejected request" record (no body, no model, empty preview). Added
+  `records.recordFailedReplay`, which keeps body/model/headers/previews and the
+  `replayed` flag; covered by a new end-to-end test.
+- **Request capture ignored `maxCaptureBytes`.** `records.start`/`recordReplay`
+  used the module default; the live path and replay now pass the configured
+  bound. Covered by a new middleware test.
+- **Config compatibility restored.** Removing the historical
+  `config.openai.json` resolution was a breaking migration. It is now an
+  explicit, injectable, tested rule again (`getConfigPath(root)`), documented in
+  the README, with the example file restored. Breaking changes are left to
+  product decisions, not refactors.
+- **Alias precedence made deterministic.** An explicit `apiBase` always wins over
+  the legacy `upstream` alias, independent of key order.
+- **Proxy-only profiles expose no WebSocket surface** (hub is only created for
+  the dashboard profile).
+- **Raw log echo writes bytes, not extra blank lines**; stdout mirroring now
+  matches the file line exactly.
+- **Shallow helper removed:** `records.publish` wrapped one log call and one
+  broadcast without owning either; call sites do both after the transition.
+- **Internal export surface trimmed again** and dead `store.getAll` removed.
+- **Schema validation made robust** for integer fields without bounds; config
+  schema now also carries UI labels and `allowEmpty` flags, so the dashboard
+  form has no field knowledge of its own.
+- CI triggers on all branches.
+
+Verification after hardening: `npm run check` clean (56 files, 24 modules),
+`npm test` 92 tests passing, dashboard re-exercised in headless Chrome with zero
+console errors.
 
 ## Final verification
 

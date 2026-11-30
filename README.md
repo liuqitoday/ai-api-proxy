@@ -319,9 +319,8 @@ Dashboard 表单都由这份 schema 生成，不再手写第二份默认值。
 
 > `host`、`port`、`allowRemoteAccess` 和 `bodyLimit` 修改后需要重启服务；其他配置保存后即时生效。修改 `ringBufferSize` 会自动调整缓冲区容量。
 
-> 历史版本会静默读取 `config.openai.json`。该行为已移除：如果项目根目录仍存在该文件，
-> 启动会失败并提示将其设置迁移到 `config.json`，避免出现两个配置来源。旧字段 `upstream`
-> 仍会映射为 `apiBase`。
+> 历史兼容：若项目根目录存在 `config.openai.json`，进程会优先使用它，否则使用 `config.json`
+> （同一进程只使用一个配置文件）。旧字段 `upstream` 仍会映射为 `apiBase`。
 
 ### 局域网访问
 

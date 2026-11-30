@@ -93,17 +93,21 @@ test('the raw profile serves every route with no dashboard', async t => {
 
 test('compatibility profiles expose no management API or dashboard', async t => {
   for (const profile of [PROFILES.anthropic, PROFILES.openai, PROFILES.raw]) {
-    const { base } = await startApp(t, { profile });
+    const { app, base } = await startApp(t, { profile });
     assert.equal((await fetch(`${base}/__api/stats`)).status, 404);
     assert.equal((await fetch(`${base}/`)).status, 404);
+    assert.equal(app.wss, null, 'proxy-only profiles have no WebSocket surface');
   }
 });
 
 test('the raw profile logs the raw upstream bytes and echoes them', async t => {
   const echoed = [];
-  const originalLog = console.log;
-  console.log = (...args) => echoed.push(args.join(' '));
-  t.after(() => { console.log = originalLog; });
+  const originalWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = chunk => {
+    echoed.push(String(chunk));
+    return true;
+  };
+  t.after(() => { process.stdout.write = originalWrite; });
 
   const logFile = 'test-raw-profile.log';
   t.after(() => {

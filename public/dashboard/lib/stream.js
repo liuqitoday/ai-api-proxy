@@ -2,8 +2,7 @@
 // arrive; rebuilding the panel per delta was O(chunks²) and made long streams
 // stutter.
 import { el } from './dom.js';
-import { state } from './state.js';
-import { MAX_STREAM_GROUPS } from './state.js';
+import { state, MAX_STREAM_GROUPS } from './state.js';
 import { fmtTokens } from './format.js';
 
 export function resetStream() {

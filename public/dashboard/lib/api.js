@@ -7,11 +7,11 @@ async function request(path, init) {
   return res.json();
 }
 
-export function apiGet(path) {
+function get(path) {
   return request(path);
 }
 
-export function apiPut(path, body) {
+function put(path, body) {
   return request(path, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
@@ -19,7 +19,7 @@ export function apiPut(path, body) {
   });
 }
 
-export function apiPost(path, body) {
+function post(path, body) {
   return request(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -27,17 +27,18 @@ export function apiPost(path, body) {
   });
 }
 
-export function apiDelete(path) {
+function del(path) {
   return request(path, { method: 'DELETE' });
 }
 
+// The dashboard's whole view of the management API.
 export const api = {
-  requests: limit => apiGet('/__api/requests?limit=' + limit),
-  requestDetail: id => apiGet('/__api/requests/' + encodeURIComponent(id)),
-  stats: () => apiGet('/__api/stats'),
-  config: () => apiGet('/__api/config'),
-  routes: () => apiGet('/__api/routes'),
-  saveConfig: body => apiPut('/__api/config', body),
-  replay: body => apiPost('/__api/replay', body),
-  clearRequests: () => apiDelete('/__api/requests'),
+  requests: limit => get('/__api/requests?limit=' + limit),
+  requestDetail: id => get('/__api/requests/' + encodeURIComponent(id)),
+  stats: () => get('/__api/stats'),
+  config: () => get('/__api/config'),
+  routes: () => get('/__api/routes'),
+  saveConfig: body => put('/__api/config', body),
+  replay: body => post('/__api/replay', body),
+  clearRequests: () => del('/__api/requests'),
 };

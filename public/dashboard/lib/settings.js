@@ -107,7 +107,8 @@ export async function saveSettings() {
     el.settingsModal.classList.remove('open');
     toast('Settings saved');
     if (restartChanges.length > 0) {
-      setTimeout(() => toast('Restart required for: ' + restartChanges.join(', '), true), 3000);
+      const labels = restartChanges.map(key => (specFor(key) || {}).label || key);
+      setTimeout(() => toast('Restart required for: ' + labels.join(', '), true), 3000);
     }
   } catch (err) {
     toast('Save failed: ' + err.message, true);

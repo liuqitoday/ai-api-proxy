@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeConfig, maskApiKey, SCHEMA } = require('../lib/config');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { normalizeConfig, maskApiKey, SCHEMA, getConfigPath } = require('../lib/config');
 
 test('config defaults to a loopback-only listener', () => {
   const config = normalizeConfig({ apiBase: 'https://example.com/' });
@@ -41,6 +44,13 @@ test('the documented legacy upstream alias still loads but is not stored back', 
   assert.equal('upstream' in config, false);
 });
 
+test('an explicit apiBase always wins over the legacy upstream alias', () => {
+  const canonicalFirst = normalizeConfig({ apiBase: 'https://new.example/', upstream: 'https://old.example' });
+  const canonicalLast = normalizeConfig({ upstream: 'https://old.example', apiBase: 'https://new.example/' });
+  assert.equal(canonicalFirst.apiBase, 'https://new.example');
+  assert.equal(canonicalLast.apiBase, 'https://new.example');
+});
+
 test('a complete config silently drops unknown fields, a partial one rejects them', () => {
   assert.equal('surprise' in normalizeConfig({ surprise: true }), false);
   assert.throws(() => normalizeConfig({ surprise: true }, { partial: true }), /unknown config field/);
@@ -57,4 +67,15 @@ test('the schema metadata tells the dashboard which fields restart and which are
   const entry = schema.find(item => item.key === 'apiKey');
   assert.equal(entry.secret, true);
   assert.equal(entry.restart, false);
+});
+
+test('config.openai.json remains a supported alternate configuration file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-config-'));
+  try {
+    assert.equal(getConfigPath(root), path.join(root, 'config.json'));
+    fs.writeFileSync(path.join(root, 'config.openai.json'), '{}\n');
+    assert.equal(getConfigPath(root), path.join(root, 'config.openai.json'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

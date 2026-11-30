@@ -342,3 +342,32 @@ test('the config API masks secrets, exposes the schema, and applies updates', as
   assert.equal(app.store.maxSize, 20);
   assert.equal(saved[0].apiKey, undefined, 'the empty password field is not persisted');
 });
+
+test('a failed replay keeps the attempted body, model and headers in the record', async t => {
+  const upstream = await startUpstream();
+  const app = createApp({ ...BASE_CONFIG, apiBase: upstream.url }, { saveConfig: () => {} });
+  await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  t.after(() => app.close());
+
+  await postJSON(`${base}/v1/messages`, MESSAGES_REQUEST, { 'anthropic-version': '2023-06-01' });
+  const [source] = await (await fetch(`${base}/__api/requests`)).json();
+
+  await upstream.close();
+
+  const replay = await postJSON(`${base}/__api/replay`, { requestId: source.id });
+  assert.equal(replay.status, 502);
+
+  const records = await (await fetch(`${base}/__api/requests`)).json();
+  const failed = records.find(record => record.replayed === true && record.responseStatus === 502);
+  assert.ok(failed, 'the failed replay must be stored');
+  assert.equal(failed.model, MESSAGES_REQUEST.model);
+  assert.equal(failed.requestPreview, MESSAGES_REQUEST.messages[0].content);
+  assert.equal(failed.requestBodyTruncated, false);
+  assert.match(failed.error, /fetch failed|ECONNREFUSED|connect/i);
+
+  const detail = await (await fetch(`${base}/__api/requests/${failed.id}`)).json();
+  assert.deepEqual(detail.requestBody, MESSAGES_REQUEST);
+  assert.equal(detail.requestHeaders['anthropic-version'], '2023-06-01');
+  assert.equal(detail.requestHeaders.authorization, '[redacted]');
+});

@@ -37,7 +37,7 @@ const ALLOWED_NODE_BUILTINS = {
 };
 
 const ROUTE_LITERAL = /['"`](\/v1\/[^'"`\s]*)['"`]/;
-const ROUTE_OWNER = path.join('lib', 'protocol', 'index.js');
+const ROUTE_OWNER = ['lib', 'protocol', 'index.js'].join('/');
 
 function toRel(absolute) {
   return path.relative(ROOT, absolute).split(path.sep).join('/');
