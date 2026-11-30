@@ -19,10 +19,10 @@ export function onMessage(handler) {
 function updateStatus() {
   if (state.wsConnected) {
     el.wsStatus.className = 'ws-status connected';
-    el.wsStatus.querySelector('span').textContent = 'live';
+    el.wsStatus.querySelector('.ws-label').textContent = 'live';
   } else {
     el.wsStatus.className = 'ws-status';
-    el.wsStatus.querySelector('span').textContent = 'offline';
+    el.wsStatus.querySelector('.ws-label').textContent = 'offline';
   }
 }
 

@@ -4,7 +4,7 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged (batch 10). Architecture rules are enforced by
+Status: converged (batch 11). Architecture rules are enforced by
 `scripts/check-architecture.js` in `npm run check` and by the test suite.
 
 ## What the product is
@@ -67,8 +67,7 @@ lib/app.js                       application factory: HTTP server, auth,
       └── lib/log.js             async, size-rotated file log
 ```
 
-Hard rules enforced by `scripts/check-architecture.js` (run by `npm run check`)
-and `test/architecture.test.js`:
+Hard rules, with the mechanism that enforces each:
 
 1. Import direction is one-way: `http → proxy → protocol/preview/pricing`,
    `store` and `config` are leaves. No cycles.
@@ -81,8 +80,9 @@ and `test/architecture.test.js`:
 5. Records are written only through `lib/proxy/records.js`; the management API
    only reads them through `lib/http/serializers.js`.
 6. "Is this request local?" is answered only by `lib/http/security.js`.
-7. Every entry point is a capability profile of `createApp`. No entry point may
-   implement proxying, logging, or config loading of its own.
+7. Every entry point is a capability profile of `createApp`. Entries may import
+   only `bootstrap`, `config` and `app`; they may not import proxy/HTTP/log code
+   (mechanically checked), and they must pass a named `PROFILES` entry (review).
 8. Every `lib/**` module must be reachable from an entry point; there is no
    speculative module.
 
@@ -90,11 +90,23 @@ and `test/architecture.test.js`:
 
 `npm run check` runs `scripts/check-syntax.js` then
 `scripts/check-architecture.js`. The architecture check parses every
-`require()` and fails on: upward layer edges, `express`/`ws` outside their
-layers, route literals outside `lib/protocol/index.js`, cycles, and dead
-`lib/**` modules. `test/architecture.test.js` feeds the checker synthetic
-violations, so the rules themselves are tested. CI runs both on Node 18, 20 and
-22.
+`require()` and fails on:
+
+- upward layer edges and dependency cycles;
+- `express`/`ws`/node `http` outside their allowed layers;
+- route path literals matching `/vN/...` outside `lib/protocol/index.js`
+  (concatenated or computed paths are not detectable statically);
+- direct `store.add()`/`store.complete()` calls outside `lib/proxy/records.js`
+  and the store itself;
+- local-request detection (`remoteAddress`, host checks) outside
+  `lib/http/security.js`;
+- entry points importing anything other than `bootstrap`/`config`/`app` or any
+  package;
+- dead `lib/**` modules unreachable from an entry point.
+
+`test/architecture.test.js` feeds the checker synthetic violations, so the rules
+themselves are tested. CI runs `npm run check` and `npm test` on Node 18, 20
+and 22.
 
 ## State ownership
 
@@ -116,7 +128,7 @@ global.
 | Concept | Canonical home |
 | --- | --- |
 | Route registry (path, label, protocol family, error body, stream parsers) | `lib/protocol/index.js` |
-| SSE block parsing / stream assembly / live chunk parsing / usage extraction | `lib/protocol/sse.js`, exposed via `lib/protocol/index.js` |
+| SSE block parsing / stream assembly / live chunk parsing / usage extraction | `lib/protocol/sse.js` (imported directly where needed; the registry maps routes to its parsers) |
 | Upstream request execution (timeout, abort, capture cap, assembler selection) | `lib/proxy/upstream.js` |
 | Request record shape and lifecycle (start/complete/failure/replay) | `lib/proxy/records.js` |
 | Header forwarding, masking, replay header rebuild | `lib/proxy/headers.js` |

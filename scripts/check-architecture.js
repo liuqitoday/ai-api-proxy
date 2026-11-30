@@ -36,7 +36,7 @@ const ALLOWED_NODE_BUILTINS = {
   entry: new Set(),
 };
 
-const ROUTE_LITERAL = /['"`](\/v1\/[^'"`\s]*)['"`]/;
+const ROUTE_LITERAL = /['"`](\/v\d+\/[^'"`\s]*)['"`]/;
 const ROUTE_OWNER = ['lib', 'protocol', 'index.js'].join('/');
 
 function toRel(absolute) {
@@ -159,6 +159,50 @@ function findLayerViolations(modules) {
   return violations;
 }
 
+// Records are written only by the records module; everything else may read the
+// store, not transition it.
+function findStoreWriteViolations(modules) {
+  const violations = [];
+  const allowed = new Set(['lib/store.js', 'lib/proxy/records.js']);
+  for (const module of modules.values()) {
+    if (allowed.has(module.rel)) continue;
+    if (/\bstore\.(?:add|complete)\s*\(/.test(module.source)) {
+      violations.push(`${module.rel}: writes to the record store directly; use lib/proxy/records.js`);
+    }
+  }
+  return violations;
+}
+
+// "Is this request local?" has exactly one implementation.
+function findLocalCheckViolations(modules) {
+  const violations = [];
+  for (const module of modules.values()) {
+    if (module.rel === 'lib/http/security.js') continue;
+    if (/remoteAddress|hasLoopbackHostHeader|isLocalRequest/.test(module.source)) {
+      violations.push(`${module.rel}: implements local-request detection; use lib/http/security.js`);
+    }
+  }
+  return violations;
+}
+
+// Entry points may only be launchers: no proxying, logging, or config logic.
+function findEntryViolations(modules) {
+  const violations = [];
+  const allowedTargets = new Set(['lib/bootstrap.js', 'lib/config.js', 'lib/app.js']);
+  for (const rel of ENTRY_FILES) {
+    const module = modules.get(rel);
+    if (!module) continue;
+    for (const entry of module.imports) {
+      if (entry.external) {
+        violations.push(`${rel}: entry points must not import "${entry.specifier}" directly`);
+      } else if (!allowedTargets.has(entry.target)) {
+        violations.push(`${rel}: entry points may only use bootstrap/config/app, not ${entry.target}`);
+      }
+    }
+  }
+  return violations;
+}
+
 function findRouteLiterals(modules) {
   const violations = [];
   for (const module of modules.values()) {
@@ -216,6 +260,9 @@ function analyze(options = {}) {
     modules,
     layerViolations: findLayerViolations(modules),
     routeViolations: findRouteLiterals(modules),
+    storeViolations: findStoreWriteViolations(modules),
+    localViolations: findLocalCheckViolations(modules),
+    entryViolations: findEntryViolations(modules),
     cycles: findCycles(modules),
     unreachable: findUnreachable(modules, options.entryFiles),
   };
@@ -226,6 +273,9 @@ function main() {
   const problems = [
     ...report.layerViolations,
     ...report.routeViolations,
+    ...report.storeViolations,
+    ...report.localViolations,
+    ...report.entryViolations,
     ...report.cycles.map(cycle => `dependency cycle: ${cycle}`),
     ...report.unreachable.map(rel => `${rel}: not reachable from an entry point`),
   ];
@@ -246,6 +296,9 @@ module.exports = {
   collectModules,
   findLayerViolations,
   findRouteLiterals,
+  findStoreWriteViolations,
+  findLocalCheckViolations,
+  findEntryViolations,
   findCycles,
   findUnreachable,
   layerOf,

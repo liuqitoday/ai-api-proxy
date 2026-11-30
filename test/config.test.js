@@ -89,3 +89,28 @@ test('prototype keys are not treated as config fields', () => {
   assert.throws(() => normalizeConfig({ constructor: 'x' }, { partial: true }), /unknown config field/);
   assert.throws(() => normalizeConfig({ toString: 'x' }, { partial: true }), /unknown config field/);
 });
+
+test('saving a partial update merges with the file and writes it atomically', () => {
+  const { saveConfig, loadConfig } = require('../lib/config');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-save-'));
+  const configPath = path.join(root, 'config.json');
+  try {
+    fs.writeFileSync(configPath, JSON.stringify({ apiBase: 'https://old.example', ringBufferSize: 5, upstream: 'https://ignored.example' }));
+
+    const updated = saveConfig({ apiKey: 'secret-key' }, configPath);
+    assert.equal(updated.ringBufferSize, 5, 'existing values are kept');
+    assert.equal(updated.apiKey, 'secret-key');
+    assert.equal(updated.apiBase, 'https://old.example');
+
+    const onDisk = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    assert.equal(onDisk.apiKey, 'secret-key');
+    assert.equal(onDisk.ringBufferSize, 5);
+    assert.equal('upstream' in onDisk, false, 'legacy aliases are normalised away');
+    assert.equal(fs.statSync(configPath).mode & 0o777, 0o600, 'the config file stays private');
+
+    const reloaded = loadConfig(configPath);
+    assert.equal(reloaded.apiKey, 'secret-key');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -184,6 +184,12 @@ test('a malformed JSON body is recorded and answered in the route protocol', asy
   assert.equal(record.route, '/v1/messages');
   assert.equal(record.responseStatus, 400);
   assert.match(record.error, /not valid JSON/);
+  assert.equal(record._hasDetail, true, 'the historical list marker is preserved');
+  assert.equal('responseBodyTruncated' in record, false, 'rejected records have no body capture');
+
+  const rejectedDetail = await (await fetch(`${base}/__api/requests/${record.id}`)).json();
+  assert.equal(rejectedDetail.responseBody, null);
+  assert.equal('responseBodyTruncated' in rejectedDetail, false);
 
   const stats = await (await fetch(`${base}/__api/stats`)).json();
   assert.equal(stats.errorRequests, 1);
@@ -375,4 +381,32 @@ test('a failed replay keeps the attempted body, model and headers in the record'
   assert.deepEqual(detail.requestBody, MESSAGES_REQUEST);
   assert.equal(detail.requestHeaders['anthropic-version'], '2023-06-01');
   assert.equal(detail.requestHeaders.authorization, '[redacted]');
+});
+
+function upgradeStatus(url, options) {
+  return new Promise(resolve => {
+    const socket = new WebSocket(url, options);
+    const finish = value => {
+      try { socket.terminate(); } catch {}
+      resolve(value);
+    };
+    socket.once('unexpected-response', (_req, res) => {
+      res.resume();
+      finish(res.statusCode);
+    });
+    socket.once('error', () => finish('error'));
+    socket.once('open', () => finish('open'));
+  });
+}
+
+test('websocket admission requires a loopback host, the root path and a same origin', async t => {
+  const { base } = await startApp(t);
+
+  assert.equal(await upgradeStatus(base, { headers: { origin: 'http://evil.example' } }), 403);
+  assert.equal(
+    await upgradeStatus(base, { headers: { origin: 'http://evil.example', host: 'evil.example' } }),
+    403,
+  );
+  assert.equal(await upgradeStatus(`${base}/other`, { headers: { origin: base } }), 403);
+  assert.equal(await upgradeStatus(base, { headers: { origin: base } }), 'open');
 });

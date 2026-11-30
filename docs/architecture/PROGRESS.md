@@ -117,9 +117,9 @@ Delivered:
     proxy access guard, remote-binding assertion. One definition of "local".
   - `websocket.js`: the hub (admission, slow-client eviction, fan-out, close).
   - `serializers.js`: `toSummary` / `toDetail` / `parseLimit` — pure projections
-    over stored records. `toDetail` no longer mutates the store (the old code
-    deleted `requestBody`/`responseBody` from live records and invented
-    `_hasDetail`/`*Preview` flags; the store could be corrupted by a GET).
+    over stored records. The old detail handler mutated its projection copy and
+    invented `*Preview` flags; projections now have one definition and leave
+    stored records untouched.
   - `management.js`: the `/__api` router (config, requests, stats, replay).
   - `errors.js`: the body-parse rejection middleware (record + protocol-shaped
     answer), moved out of the app factory.
@@ -362,12 +362,50 @@ Findings fixed:
 - Docs corrected: protocol module paths, registry field names in ADR-002, and
   stale status/rule references.
 
+## Batch 11 — Final reviewer follow-up (commit `fix(review-3)`)
+
+All remaining findings addressed:
+
+- **No formatting work without a sink.** `createFileLogger.log` now returns
+  before pretty-printing the body when neither file logging nor stdout will
+  consume it. Locked by a test that passes a circular body to a disabled logger
+  (it would throw if serialized).
+- **Proxy-only profiles skip live-stream parsing.** `createApp` now passes
+  `null` instead of a truthy no-op `broadcast`, so the middleware's existing
+  `!broadcast` guard skips SSE chunk parsing on `/__api`-less profiles; the
+  rejection middleware guards its push as well.
+- **Defaults derive from the schema.** The duplicate `maxCaptureBytes`,
+  `maxLogFileBytes` and `timeoutMs` literals in `lib/log.js`,
+  `lib/proxy/bodies.js` and `lib/proxy/upstream.js` now read
+  `lib/config-schema.json`.
+- **Management projection shape restored/completed.** `_hasDetail` is back on
+  list summaries; capture-truncated bodies expose a preview without the extra
+  `*DetailTruncated` flag (only the detail-size projection sets it); rejected
+  and failed-replay records again omit `responseBodyTruncated`. Locked by
+  serializer and end-to-end shape assertions.
+- **Architecture checks extended** to the documented invariants: direct
+  `store.add/complete` outside `lib/proxy/records.js`, local-request detection
+  outside `lib/http/security.js`, and entry points importing anything beyond
+  `bootstrap`/`config`/`app` or any package. Route-literal detection now covers
+  any `/vN/` path. Docs state the static-check limits.
+- **Dashboard WebSocket label fixed.** It updated the first `span` (the dot)
+  instead of the label; the label now has `.ws-label` and the UI reports
+  `live`/`offline` correctly (verified in headless Chrome).
+- **Launcher drift documented** in README and `BACKLOG [?] C`: shared config
+  resolution, unified defaults (port 3000, `proxy.log`), raw-only byte logging.
+- **Documentation corrections:** SSE is imported directly (not re-exported),
+  ADR-004 uses the real record transition names, ADR-007 no longer claims the
+  store was corrupted, enforcement text matches the checker.
+- **New tests:** upstream→client status/header forwarding, config file
+  merge/atomic write/`0600` mode, WebSocket admission (origin/host/path),
+  logger rotation and disabled-sink behaviour, rejected-record shape.
+
 ## Final verification
 
 | Check | Result |
 | --- | --- |
-| `npm run check` | 56 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
-| `npm test` | 98 tests, 98 pass, 0 fail (Node 18.20.8 and Node 26) |
+| `npm run check` | 57 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
+| `npm test` | 106 tests, 106 pass, 0 fail (Node 18.20.8 and Node 26) |
 | Entry points | `server.js`, `start:anthropic`, `start:openai`, `start:raw` smoke-started and shut down cleanly |
 | Dashboard (headless Chrome/CDP, strict CSP) | 4 route chips, seeded cards with route label/preview, expand/detail/filter/status/tab/settings/save, charts and CSSOM bar widths, WebSocket `live`, zero console or CSP errors |
 | Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields, `schema` served to the UI |

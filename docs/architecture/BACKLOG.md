@@ -28,11 +28,15 @@ Documented legacy compatibility for old config files. Kept, normalised in one
 place, documented as deprecated. Removing it would be a breaking change for
 existing configs.
 
-### [?] C. Log-format parity for compatibility entries
-`start:raw` keeps raw upstream bytes logging and stdout mirroring; the other
-launchers use the unified JSON log. Exact pretty-printed log parity with the
-pre-refactor `server-openai.js` was not preserved. No documented format
-contract exists; needs confirmation only if strict parity is required.
+### [?] C. Compatibility-launcher parity
+The launchers share the unified engine, so three historical defaults changed:
+their own default ports (3001 when `port` was absent), their own default log
+files (`proxy-openai.log`, `proxy-raw.log`), and the Anthropic launcher now
+honours the shared `config.openai.json` precedence rule. `start:raw` keeps
+raw-byte logging and stdout mirroring; the other launchers use the unified log
+format instead of the old pretty printers. These are documented in the README;
+restoring per-launcher defaults would reintroduce a second configuration source
+and is a product decision, not a refactor.
 
 ### [?] D. Live token usage for `chat/completions` streams
 The README documents that the Live panel does not show token counts for

@@ -79,7 +79,8 @@ stream teeing, backpressure, record completion, logging, and error responses;
 **Decision:** split into deep modules with narrow interfaces:
 
 - `proxy/upstream.request()` — one upstream exchange, returns a captured result.
-- `proxy/records.complete()` / `start()` — the only way a record is written.
+- `proxy/records` transitions (`start`, `completeWithResult`,
+  `completeWithFailure`, `record*`) — the only way a record is written.
 - `proxy/headers.*` — header policy in one place.
 - `proxy/replay.run()` — the replay use case, reusing the three above.
 - `proxy/middleware.js` — Express adapter only: status/header teeing, backpressure,
@@ -130,14 +131,13 @@ from the management API rather than duplicated in the page.
 
 **Status:** accepted (batch 3, implemented for the serializers; record shape in batch 2).
 
-The list endpoint hand-picked 15 fields, the detail endpoint mutated the stored
-record in place with `_hasDetail`, `requestBodyPreview`, `*DetailTruncated`;
-the dashboard interpreted truncation flags independently in three functions.
-The store could be corrupted through the detail endpoint (it deleted fields from
-records in `byId`).
+The list endpoint hand-picked 15 fields; the detail endpoint mutated its copy of
+the record to add `requestBodyPreview`/`*DetailTruncated`; the dashboard
+interpreted truncation flags independently in three functions.
 
 **Decision:** `proxy/records` defines the stored record; `http/serializers` defines
-two projections (`summary`, `detail`) over it, never mutating the record. The
+two pure projections (`summary`, `detail`) over it, never mutating the record.
+The historical `_hasDetail` list marker is preserved by the serializer. The
 dashboard consumes only those projections.
 
 ---

@@ -7,6 +7,9 @@ const {
   findLayerViolations,
   findRouteLiterals,
   findUnreachable,
+  findStoreWriteViolations,
+  findLocalCheckViolations,
+  findEntryViolations,
 } = require('../scripts/check-architecture');
 
 function fakeModule(rel, layer, imports = [], source = '') {
@@ -84,4 +87,36 @@ test('library modules unreachable from an entry point are reported', () => {
     fakeModule('lib/dead.js', 'kernel'),
   ]);
   assert.deepEqual(findUnreachable(modules, ['entry.js']), ['lib/dead.js']);
+});
+test('store transitions and local-request checks have single owners', () => {
+  const modules = graph([
+    fakeModule('lib/proxy/middleware.js', 'proxy', [], 'store.add({}); store.complete(id, {});'),
+    fakeModule('lib/http/someserver.js', 'http', [], 'req.socket.remoteAddress'),
+    fakeModule('lib/proxy/records.js', 'proxy', [], 'store.add({});'),
+    fakeModule('lib/http/security.js', 'http', [], 'req.socket.remoteAddress'),
+  ]);
+  assert.equal(findStoreWriteViolations(modules).length, 1);
+  assert.match(findStoreWriteViolations(modules)[0], /middleware/);
+  assert.equal(findLocalCheckViolations(modules).length, 1);
+  assert.match(findLocalCheckViolations(modules)[0], /someserver/);
+});
+
+test('entry points are launchers only', () => {
+  const modules = graph([
+    fakeModule('server-openai.js', 'entry', [internal('lib/app.js')]),
+    fakeModule('lib/app.js', 'app'),
+    fakeModule('server-raw.js', 'entry', [internal('lib/proxy/upstream.js'), external('express')]),
+    fakeModule('lib/proxy/upstream.js', 'proxy'),
+  ]);
+  const violations = findEntryViolations(modules);
+  assert.equal(violations.length, 2);
+  assert.match(violations.join('\n'), /proxy\/upstream/);
+  assert.match(violations.join('\n'), /express/);
+});
+
+test('route literals are detected for any API version', () => {
+  const modules = graph([
+    fakeModule('lib/http/errors.js', 'http', [], "const route = '/v2/messages';"),
+  ]);
+  assert.equal(findRouteLiterals(modules).length, 1);
 });

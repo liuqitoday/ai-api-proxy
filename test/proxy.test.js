@@ -427,3 +427,35 @@ test('a client disconnect aborts the upstream and records the failure', async t 
   assert.match(record.error, /client disconnected/);
   assert.equal(store.getStats().pendingRequests, 0);
 });
+
+test('upstream status and end-to-end response headers reach the client', async t => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  global.fetch = async () => new Response(JSON.stringify({ id: 'resp_1' }), {
+    status: 201,
+    headers: {
+      'content-type': 'application/json',
+      'x-upstream': 'forwarded',
+      'content-length': '999',
+      'content-encoding': 'gzip',
+      connection: 'keep-alive',
+    },
+  });
+
+  const store = createStore(10);
+  const middleware = makeMiddleware(store, {
+    apiBase: 'https://upstream.example',
+    timeoutMs: 2000,
+    maxCaptureBytes: 1024,
+  });
+  const response = new FakeResponse();
+  await middleware(makeRequest({ model: 'gpt-test' }), response);
+
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.headers['x-upstream'], 'forwarded');
+  assert.equal(response.headers['content-type'], 'application/json');
+  assert.equal(response.headers['content-length'], undefined);
+  assert.equal(response.headers['content-encoding'], undefined);
+  assert.equal(response.headers.connection, undefined);
+  assert.equal(store.getLatest(1)[0].responseStatus, 201);
+});

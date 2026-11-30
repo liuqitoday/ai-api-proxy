@@ -30,7 +30,7 @@ function fullRecord(overrides = {}) {
 test('the summary carries exactly the card fields and never the bodies', () => {
   const record = fullRecord();
   const summary = toSummary(record);
-  assert.deepEqual(Object.keys(summary).sort(), [...SUMMARY_FIELDS].sort());
+  assert.deepEqual(Object.keys(summary).sort(), [...SUMMARY_FIELDS, '_hasDetail'].sort());
   assert.equal('requestBody' in summary, false);
   assert.equal('requestHeaders' in summary, false);
 });
@@ -68,7 +68,8 @@ test('a stored truncation marker is projected as its preview', () => {
   const detail = toDetail(record);
   assert.equal('requestBody' in detail, false);
   assert.equal(detail.requestBodyPreview, 'abc...');
-  assert.equal(detail.requestBodyDetailTruncated, true);
+  assert.equal(detail.requestBodyDetailTruncated, undefined, 'capture truncation uses the capture flag, not the detail flag');
+  assert.equal(detail.requestBodyTruncated, true);
   assert.equal(record.requestBody._truncated, true, 'the marker stays in the store');
 });
 
