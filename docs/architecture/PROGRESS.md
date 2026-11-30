@@ -69,7 +69,39 @@ Delivered:
 Effects: adding or removing a route is one registry entry. The dashboard still
 has its own copy of route labels/classes — batch 6 removes that.
 
-## Batch 2 — Proxy pipeline split (pending)
+## Batch 2 — Proxy pipeline split (commit `refactor(proxy)`)
+
+Delivered:
+
+- `lib/proxy/` is now five deep modules plus one adapter:
+  - `upstream.js` — `request()`: one upstream exchange (timeout, abort
+    propagation, bounded capture, protocol assembly, usage extraction).
+  - `bodies.js` — `truncateBody`, `createCapture`, `assembleResponseBody`: the
+    single definition of "bounded capture" and "truncated".
+  - `headers.js` — `buildUpstreamHeaders`, `buildReplayHeaders`,
+    `maskAuthHeaders`, `shouldForwardResponseHeader`, `trimTrailingSlash`.
+  - `records.js` — the stored record shape and its transitions
+    (`start`, `completeWithResult`, `completeWithFailure`, `recordRejected`,
+    `recordReplay`, `publish`). Nothing else writes to the store.
+  - `replay.js` — the replay use case, reusing upstream + records + headers.
+  - `middleware.js` — Express adapter (status/header teeing, backpressure, live
+    chunk broadcast, error mapping).
+- Deleted `lib/proxy.js` (450 lines) and its two export surfaces.
+- Deleted the hand-written replay path in `lib/app.js` (perform request → build
+   record → broadcast → respond, ~90 lines) and the duplicated upstream fetch
+   chain, header build, body truncation, summarising, and error-record mapping.
+- `lib/app.js` replay handler is now validation + one `replay.run()` call.
+- Body-parse rejections go through `records.recordRejected` instead of a
+   hand-built record literal in `lib/app.js`.
+- `npm run check` replaced the manually maintained `node --check …` list with
+   `scripts/check-syntax.js` (walks the tree, 26 files today).
+
+Behaviour verified unchanged by the existing 58 tests, including replay header
+reuse, masked credentials, mid-stream error preservation, capture bounds,
+timeouts, and rejected-request records.
+
+Effects: the record lifecycle has one owner; adding a statistic to a record is a
+change in `records.js` plus `serializers` (batch 3), not in two request paths.
 
 ## Batch 3 — HTTP layer + composition root + config schema (pending)
 

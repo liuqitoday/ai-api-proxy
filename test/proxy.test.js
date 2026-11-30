@@ -1,7 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createProxyMiddleware, buildReplayHeaders, performUpstreamRequest } = require('../lib/proxy');
+const { createProxyMiddleware } = require('../lib/proxy/middleware');
+const { buildReplayHeaders } = require('../lib/proxy/headers');
+const { request: performUpstreamRequest } = require('../lib/proxy/upstream');
 const { createStore } = require('../lib/store');
 
 class FakeResponse extends EventEmitter {

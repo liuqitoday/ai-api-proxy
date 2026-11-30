@@ -4,8 +4,8 @@ This file is the authoritative description of how `ai-api-proxy` is put
 together. When code and this document disagree, one of them is a bug: fix the
 one that is wrong in the same pull request.
 
-Status: converged through batch 3. Batches 4–7 extend it with legacy entry
-points, dashboard assets, and enforcement checks.
+Status: converged through batch 2. Batches 3–7 extend it with the HTTP layer,
+legacy entry points, dashboard assets, and enforcement checks.
 
 ## What the product is
 
@@ -34,8 +34,14 @@ lib/app.js                       application factory: HTTP server, auth,
       │                          WebSocket hub, management API, routes
       ├── lib/http/*             transport-only modules (never import proxy/store semantics)
       │
-      ├── lib/proxy/*            request pipeline: upstream exchange, capture, records, replay
-      │     ├── lib/protocol.js  canonical route registry + SSE/usage/error-shape per route
+      ├── lib/proxy/*            request pipeline
+      │     ├── upstream.js      one upstream exchange (timeout, abort, capture, assembly)
+      │     ├── bodies.js        bounded capture + truncation markers
+      │     ├── headers.js       forwarding / masking / replay header policy
+      │     ├── records.js       stored record shape + lifecycle + publication
+      │     ├── replay.js        replay use case
+      │     ├── middleware.js    Express adapter for the live proxy path
+      │     ├── lib/protocol/    canonical route registry + SSE implementation
       │     ├── lib/preview.js   preview text
       │     └── lib/pricing.js   model pricing + cost
       │
@@ -52,7 +58,8 @@ Hard rules enforced by `test/architecture.test.js` and
    `lib/protocol.js` must not import `express`, `http`, or `ws`.
 3. Only `lib/app.js` and the HTTP modules may import `express`/`ws`.
 4. Route knowledge (path, label, card class, protocol error shape, SSE
-   assembler, chunk parser) lives **only** in `lib/protocol.js`.
+   assembler, chunk parser) lives **only** in `lib/protocol/index.js`.
+5. Records are written only through `lib/proxy/records.js`.
 
 ## State ownership
 
@@ -73,10 +80,10 @@ global.
 
 | Concept | Canonical home |
 | --- | --- |
-| Route registry (path, label, protocol family, error body, stream parsers) | `lib/protocol.js` |
-| SSE block parsing / stream assembly / live chunk parsing / usage extraction | `lib/protocol/sse.js`, exposed via `lib/protocol.js` |
+| Route registry (path, label, protocol family, error body, stream parsers) | `lib/protocol/index.js` |
+| SSE block parsing / stream assembly / live chunk parsing / usage extraction | `lib/protocol/sse.js`, exposed via `lib/protocol/index.js` |
 | Upstream request execution (timeout, abort, capture cap, assembler selection) | `lib/proxy/upstream.js` |
-| Request record completion (previews, token usage, cost) | `lib/proxy/records.js` |
+| Request record shape, completion (previews, token usage, cost), publication | `lib/proxy/records.js` |
 | Header forwarding, masking, replay header rebuild | `lib/proxy/headers.js` |
 | Replay path | `lib/proxy/replay.js` |
 | Config schema + defaults + validation + masking | `lib/config.js` (with `lib/config-schema.json` as the data SSOT) |
