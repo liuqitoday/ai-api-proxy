@@ -161,6 +161,7 @@ test('bodyless upstream responses complete successfully', async t => {
 
   assert.equal(response.statusCode, 204);
   assert.equal(response.text, '');
+  assert.equal(store.getLatest(1)[0].responseBody, '', 'an empty body stays an empty string in the record');
   assert.equal(store.getStats().successfulRequests, 1);
 });
 

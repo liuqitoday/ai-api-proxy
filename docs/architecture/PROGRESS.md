@@ -354,6 +354,8 @@ Findings fixed:
 - **Node 18 test latency** (~5s per app test, 47s total) came from idle
   keep-alive sockets in test upstreams; test teardown now calls
   `closeAllConnections`. Full suite on Node 18: 7.5s.
+- Empty non-stream upstream bodies are still recorded as `''` (the historical
+  representation) instead of `null`; locked with a test.
 - Dead imports removed (`getRoute` in middleware, `express` in errors,
   `DEFAULT_MAX_CAPTURE_BYTES` in records, `serializedSize` in serializers,
   `escapeHtml` in dashboard stats).
