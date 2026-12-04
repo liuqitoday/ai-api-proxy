@@ -404,13 +404,33 @@ All remaining findings addressed:
 
 | Check | Result |
 | --- | --- |
-| `npm run check` | 57 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
-| `npm test` | 106 tests, 106 pass, 0 fail (Node 18.20.8 and Node 26) |
+| `npm run check` | 58 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
+| `npm test` | 113 tests, 113 pass, 0 fail (Node 18.20.8 and Node 26) |
 | Entry points | `server.js`, `start:anthropic`, `start:openai`, `start:raw` smoke-started and shut down cleanly |
 | Dashboard (headless Chrome/CDP, strict CSP) | 4 route chips, seeded cards with route label/preview, expand/detail/filter/status/tab/settings/save, charts and CSSOM bar widths, WebSocket `live`, zero console or CSP errors |
 | Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields, `schema` served to the UI |
 | Data compatibility | record store, replay headers (success and failure), protocol error shapes, SSE assembly, capture bounds all covered by assertions, including tests carried over unchanged from `main` |
 | Configuration compatibility | `upstream` alias and the `config.openai.json` resolution are kept and tested |
+
+## Batch 12 — Record shape declared once (commit `refactor(records-shape)`)
+
+Finding from a fresh entropy scan: the stored record shape was written out four
+times (`start`, `recordRejected`, `recordReplay`, `recordFailedReplay`), so
+adding a field meant four edits — a Locality-of-Change violation.
+
+Delivered:
+
+- `baseRecord()` in `lib/proxy/records.js` declares the shape once; each
+  transition states only what differs (body, response, status, error, replay
+  flag). Net −40 lines, same behaviour.
+- Fixed a shape deviation introduced in batch 2: pending records no longer
+  carry `responseBodyTruncated: false`. The field exists only once a response
+  exists, matching the historical record shape (`b60c6cd`), so consumers can
+  distinguish "no response yet" from "response captured completely".
+- New `test/records.test.js` (7 tests) asserts the exact field set of every
+  transition, the capture bound on all three body-carrying transitions, and the
+  aggregation counters. A future field added in one place but forgotten in
+  another now fails a test.
 
 ## Integration
 
