@@ -105,8 +105,10 @@ Hard rules, with the mechanism that enforces each:
 - dead `lib/**` modules unreachable from an entry point.
 
 `test/architecture.test.js` feeds the checker synthetic violations, so the rules
-themselves are tested. CI runs `npm run check` and `npm test` on Node 18, 20
-and 22.
+themselves are tested. Dashboard behaviour is covered by
+`test/dashboard-e2e.test.js`, which drives a real headless browser over the
+DevTools protocol and skips when no browser is available. CI runs
+`npm run check` and `npm test` on Node 18, 20 and 22.
 
 ## State ownership
 

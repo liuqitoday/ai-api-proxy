@@ -404,10 +404,10 @@ All remaining findings addressed:
 
 | Check | Result |
 | --- | --- |
-| `npm run check` | 58 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
-| `npm test` | 113 tests, 113 pass, 0 fail (Node 18.20.8 and Node 26) |
+| `npm run check` | 59 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
+| `npm test` | 114 tests, 114 pass, 0 fail, 0 skipped (Node 18.20.8 and Node 26), including the browser test |
 | Entry points | `server.js`, `start:anthropic`, `start:openai`, `start:raw` smoke-started and shut down cleanly |
-| Dashboard (headless Chrome/CDP, strict CSP) | 4 route chips, seeded cards with route label/preview, expand/detail/filter/status/tab/settings/save, charts and CSSOM bar widths, WebSocket `live`, zero console or CSP errors |
+| Dashboard (headless Chrome/CDP, strict CSP) | now automated in `test/dashboard-e2e.test.js`: 4 route chips, seeded cards with route label/preview, expand/detail/filter/status/tab/settings, charts and CSSOM bar widths, WebSocket `live`, zero console or CSP errors |
 | Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields, `schema` served to the UI |
 | Data compatibility | record store, replay headers (success and failure), protocol error shapes, SSE assembly, capture bounds all covered by assertions, including tests carried over unchanged from `main` |
 | Configuration compatibility | `upstream` alias and the `config.openai.json` resolution are kept and tested |
@@ -431,6 +431,28 @@ Delivered:
   transition, the capture bound on all three body-carrying transitions, and the
   aggregation counters. A future field added in one place but forgotten in
   another now fails a test.
+
+## Batch 13 — Dashboard browser regression test (commit `test(dashboard-e2e)`)
+
+Backlog item P2, closed without a new dependency:
+
+- `test/dashboard-e2e.test.js` drives a real headless Chrome/Chromium over the
+  DevTools protocol using the `ws` package the project already ships. It seeds
+  two requests through the proxy, opens the dashboard, and asserts the
+  documented behaviour: route chips rendered from the server catalog in registry
+  order, newest-first cards with catalog labels and previews, applied stylesheet,
+  `live` WebSocket status, single-click expand, double-click detail, route and
+  status filters staying independent, the 15-field schema-generated settings
+  form, the restart warning, stats charts with CSSOM bar widths, and zero
+  console errors or exceptions.
+- Environment handling is explicit: `CHROME_PATH` prefers a specific binary,
+  `DASHBOARD_E2E=off` skips the test, and a missing or unlaunchable browser
+  skips with the reason instead of failing (that is an environment limit, not a
+  product regression).
+- Verified: passes on Node 18.20.8 and Node 26 (2.6s); fails when a route chip is
+  removed from the catalog rendering; stable across three consecutive runs;
+  reports `skipped 1` under `DASHBOARD_E2E=off`.
+- README and `BACKLOG.md` updated (the P2 item is closed).
 
 ## Integration
 

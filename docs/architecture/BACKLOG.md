@@ -8,15 +8,7 @@ Legend: **[P1]** highest complexity payoff, **[P2]** valuable, **[P3]** polish,
 
 ## Ready
 
-### [P2] 1. Browser end-to-end tests in CI
-The dashboard has been verified with headless Chrome/CDP manually, and its
-module graph is statically tested, but the interactions are not part of
-`npm test`. Adding a Playwright (or CDP-driven) job would make UI regressions
-visible in CI.
-*Why not done:* introduces a large dev dependency and a browser download; a
-product/tooling choice rather than a code cleanup.
-
-### [P3] 2. Structured logs
+### [P3] 1. Structured logs
 Request IDs and structured (JSON-lines) logging are on the roadmap. The logger
 interface (`log(message, data)`) already centralises the write path, so this is
 an additive change behind one module.
