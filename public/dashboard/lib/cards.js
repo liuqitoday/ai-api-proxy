@@ -95,21 +95,32 @@ export function cardElement(id) {
 }
 
 // Patch a single card instead of rebuilding the list, so expanded cards, open
-// replay editors and text selection survive incoming traffic.
+// replay editors and text selection survive incoming traffic. The list is
+// reconciled with the retained records afterwards, so a card whose record was
+// evicted from the ring buffer (or filtered out) never lingers in the DOM.
 export function replaceCard(record) {
-  const visible = applyFilters(state.requests).some(entry => entry.id === record.id);
+  const retained = applyFilters(state.requests);
+  const visible = retained.some(entry => entry.id === record.id);
   const existing = cardElement(record.id);
+
   if (!visible) {
     if (existing) existing.remove();
-    return;
-  }
-  if (existing) {
+  } else if (existing) {
     existing.outerHTML = renderCardHTML(record);
-    return;
+  } else {
+    const emptyState = el.requestList.querySelector('.empty-state');
+    if (emptyState) emptyState.remove();
+    el.requestList.insertAdjacentHTML('afterbegin', renderCardHTML(record));
   }
-  const emptyState = el.requestList.querySelector('.empty-state');
-  if (emptyState) emptyState.remove();
-  el.requestList.insertAdjacentHTML('afterbegin', renderCardHTML(record));
+
+  const retainedIds = new Set(retained.map(entry => entry.id));
+  for (const card of el.requestList.querySelectorAll('.request-card')) {
+    if (!retainedIds.has(card.dataset.id)) card.remove();
+  }
+
+  if (retained.length === 0 && !el.requestList.querySelector('.request-card')) {
+    renderRequestList();
+  }
 }
 
 export function updateSelectionUI() {

@@ -21,3 +21,13 @@ export const state = {
   replayingId: null,
   replayDraft: {},
 };
+
+// How many records the client keeps. The server owns this bound
+// (`ringBufferSize` in the config schema); the constant is only a fallback for
+// when the config request failed, so a long session cannot grow without limit.
+const FALLBACK_REQUEST_CAP = 500;
+
+export function requestCap() {
+  const configured = state.config && state.config.ringBufferSize;
+  return Number.isInteger(configured) && configured > 0 ? configured : FALLBACK_REQUEST_CAP;
+}

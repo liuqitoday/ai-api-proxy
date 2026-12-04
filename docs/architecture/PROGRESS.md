@@ -405,7 +405,7 @@ All remaining findings addressed:
 | Check | Result |
 | --- | --- |
 | `npm run check` | 59 files syntax-clean; architecture ok (24 modules, no cycles, no dead modules) |
-| `npm test` | 114 tests, 114 pass, 0 fail, 0 skipped (Node 18.20.8 and Node 26), including the browser test |
+| `npm test` | 115 tests, 115 pass, 0 fail, 0 skipped (Node 18.20.8 and Node 26), including two browser tests; 8 consecutive runs green |
 | Entry points | `server.js`, `start:anthropic`, `start:openai`, `start:raw` smoke-started and shut down cleanly |
 | Dashboard (headless Chrome/CDP, strict CSP) | now automated in `test/dashboard-e2e.test.js`: 4 route chips, seeded cards with route label/preview, expand/detail/filter/status/tab/settings, charts and CSSOM bar widths, WebSocket `live`, zero console or CSP errors |
 | Config round-trip | PUT config updates runtime + store size, secret kept when blank, restart warning lists only changed restart fields, `schema` served to the UI |
@@ -453,6 +453,33 @@ Backlog item P2, closed without a new dependency:
   removed from the catalog rendering; stable across three consecutive runs;
   reports `skipped 1` under `DASHBOARD_E2E=off`.
 - README and `BACKLOG.md` updated (the P2 item is closed).
+
+## Batch 14 — Client retention follows the server bound (commit `fix(dashboard-retention)`)
+
+Finding from a fresh entropy scan: the dashboard capped its live record list at
+a hard-coded `500`, duplicating the server-owned `ringBufferSize`. Fixing it
+exposed a real pre-existing defect.
+
+Delivered:
+
+- `requestCap()` in `public/dashboard/lib/state.js` reads `ringBufferSize` from
+  the config the server already serves; the constant is only a fallback for when
+  `/__api/config` failed.
+- **Fixed: stale cards were never pruned.** `state.requests` was capped, but the
+  card DOM was not reconciled with it, so a card whose record had been evicted
+  stayed visible and clickable and the DOM grew with every push over a long
+  session. `replaceCard()` now prunes cards that are no longer retained (or no
+  longer match the filter) and restores the empty state when the list empties.
+- New browser test `the dashboard keeps at most the server ring buffer size`
+  (ringBufferSize 3, five requests) proves both guards: removing the prune or
+  reverting to the hard-coded cap each fails it.
+- Harness hardening after the first version proved flaky under parallel test
+  files: the browser launches at `about:blank` and navigates explicitly, every
+  DevTools call and socket open is bounded, a closed browser is waited out so a
+  later launch cannot attach to it, and fixed sleeps were replaced with polls
+  for definite events (detail metadata loaded, newest push rendered).
+- Verified: 8 consecutive full-suite runs green (115 tests) on Node 26, 2 runs
+  green on Node 18.20.8; both browser tests together take ~6s.
 
 ## Integration
 

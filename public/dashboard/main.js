@@ -6,7 +6,7 @@
 // rendering and no business logic of its own.
 import { api } from './lib/api.js';
 import { el, $, $$, setVisible } from './lib/dom.js';
-import { state } from './lib/state.js';
+import { state, requestCap } from './lib/state.js';
 import { toast } from './lib/toast.js';
 import { renderRequestList, replaceCard, updateSelectionUI } from './lib/cards.js';
 import { renderBodyContent, selectRequest, displayedBody } from './lib/detail.js';
@@ -24,7 +24,8 @@ function handleWsMessage(type, data) {
       const existing = state.requests.findIndex(record => record.id === data.id);
       if (existing >= 0) state.requests[existing] = data;
       else state.requests.unshift(data);
-      if (state.requests.length > 500) state.requests.length = 500;
+      const cap = requestCap();
+      if (state.requests.length > cap) state.requests.length = cap;
       replaceCard(data);
       refreshStatsDebounced();
       if (state.autoScroll && !state.selectedId) selectRequest(data.id);

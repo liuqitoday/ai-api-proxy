@@ -68,7 +68,7 @@ async function startUpstream() {
   };
 }
 
-async function startApp(upstreamUrl) {
+async function startApp(upstreamUrl, overrides = {}) {
   const app = createApp({
     host: '127.0.0.1',
     port: 0,
@@ -82,6 +82,7 @@ async function startApp(upstreamUrl) {
     bodyLimit: '1mb',
     ringBufferSize: 50,
     maxCaptureBytes: 65536,
+    ...overrides,
   }, { saveConfig: () => {} });
   await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
   return { app, base: `http://127.0.0.1:${app.server.address().port}` };
@@ -95,33 +96,44 @@ function seed(base, route, body) {
   });
 }
 
-// Minimal DevTools client: enough to evaluate expressions in the page and to
-// collect runtime errors.
-async function connectToPage(browser, pageUrl) {
+// Minimal DevTools client. Every wait is bounded so a broken browser fails the
+// test with a message instead of hanging until the test timeout.
+const CDP_CALL_TIMEOUT_MS = 15000;
+
+async function connectToPage(browser) {
   let targets = [];
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 100; attempt++) {
     try {
       targets = await (await fetch(`http://127.0.0.1:${browser.devtoolsPort}/json`)).json();
-      if (targets.some(target => target.type === 'page' && target.url.startsWith(pageUrl))) break;
+      if (targets.some(target => target.type === 'page')) break;
     } catch {
       // The browser is still opening its debugging port.
     }
     await sleep(200);
   }
-  const target = targets.find(entry => entry.type === 'page' && entry.url.startsWith(pageUrl));
-  if (!target) throw new Error('the dashboard page never appeared in the browser');
+  const target = targets.find(entry => entry.type === 'page');
+  if (!target) throw new Error('the browser never exposed a page target');
 
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   const errors = [];
   const pending = new Map();
+  const eventWaiters = new Map();
   let nextId = 0;
 
   socket.on('message', raw => {
     const message = JSON.parse(raw);
     if (message.id && pending.has(message.id)) {
-      pending.get(message.id)(message);
+      const { resolve, timer } = pending.get(message.id);
+      clearTimeout(timer);
       pending.delete(message.id);
+      resolve(message);
       return;
+    }
+    if (message.method && eventWaiters.has(message.method)) {
+      const { resolve, timer } = eventWaiters.get(message.method);
+      clearTimeout(timer);
+      eventWaiters.delete(message.method);
+      resolve(message);
     }
     if (message.method === 'Runtime.exceptionThrown') {
       errors.push(JSON.stringify(message.params.exceptionDetails).slice(0, 400));
@@ -132,15 +144,36 @@ async function connectToPage(browser, pageUrl) {
   });
 
   await new Promise((resolve, reject) => {
-    socket.once('open', resolve);
-    socket.once('error', reject);
+    const timer = setTimeout(() => reject(new Error('the DevTools socket did not open')), CDP_CALL_TIMEOUT_MS);
+    socket.once('open', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    socket.once('error', err => {
+      clearTimeout(timer);
+      reject(err);
+    });
   });
 
   function send(method, params = {}) {
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       const id = ++nextId;
-      pending.set(id, resolve);
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`DevTools call ${method} timed out`));
+      }, CDP_CALL_TIMEOUT_MS);
+      pending.set(id, { resolve, timer });
       socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  function waitForEvent(method) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        eventWaiters.delete(method);
+        reject(new Error(`DevTools event ${method} never arrived`));
+      }, CDP_CALL_TIMEOUT_MS);
+      eventWaiters.set(method, { resolve, timer });
     });
   }
 
@@ -150,19 +183,29 @@ async function connectToPage(browser, pageUrl) {
       awaitPromise: true,
       returnByValue: true,
     });
-    if (response.result && response.result.exceptionDetails) {
+    if (response.error) throw new Error(`DevTools error: ${JSON.stringify(response.error).slice(0, 300)}`);
+    if (response.result.exceptionDetails) {
       throw new Error(`page evaluation failed: ${JSON.stringify(response.result.exceptionDetails).slice(0, 400)}`);
     }
     return response.result.result.value;
   }
 
+  // Navigate explicitly instead of relying on the launch URL, so the page under
+  // test is always the app this test started.
+  async function navigate(url) {
+    await send('Page.enable');
+    const loaded = waitForEvent('Page.loadEventFired');
+    await send('Page.navigate', { url });
+    await loaded;
+  }
+
   await send('Runtime.enable');
   await send('Log.enable');
 
-  return { errors, evaluate, close: () => socket.close() };
+  return { errors, evaluate, navigate, close: () => socket.close() };
 }
 
-async function launchBrowser(pageUrl) {
+async function launchBrowser() {
   const binary = findBrowser();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dashboard-e2e-'));
   const child = spawn(binary, [
@@ -177,7 +220,7 @@ async function launchBrowser(pageUrl) {
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
     '--window-size=1400,900',
-    pageUrl,
+    'about:blank',
   ], { stdio: 'ignore' });
 
   const portFile = path.join(profile, 'DevToolsActivePort');
@@ -187,15 +230,46 @@ async function launchBrowser(pageUrl) {
     if (Date.now() > deadline) throw new Error('browser did not open its DevTools port in time');
     await sleep(100);
   }
+  const portText = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
+  const devtoolsPort = Number(portText);
+  if (!Number.isInteger(devtoolsPort) || devtoolsPort === 0) {
+    throw new Error(`browser reported an unusable DevTools port: ${JSON.stringify(portText)}`);
+  }
 
   return {
-    devtoolsPort: Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]),
+    devtoolsPort,
     async close() {
       child.kill('SIGKILL');
-      await sleep(100);
+      // Wait until the debugging port stops answering, so a later launch can
+      // never attach to this instance.
+      const stopDeadline = Date.now() + 5000;
+      while (Date.now() < stopDeadline) {
+        try {
+          await fetch(`http://127.0.0.1:${devtoolsPort}/json/version`);
+        } catch {
+          break;
+        }
+        await sleep(100);
+      }
       fs.rmSync(profile, { recursive: true, force: true });
     },
   };
+}
+
+// Wait until the dashboard has rendered its catalog chips and the WebSocket is
+// live, so tests never assert against a half-loaded page.
+async function waitForDashboard(page) {
+  return page.evaluate(async () => {
+    const deadline = Date.now() + 15000;
+    while (
+      document.querySelectorAll('#routeFilters .filter-chip').length === 0
+      || document.querySelector('.ws-label')?.textContent !== 'live'
+    ) {
+      if (Date.now() > deadline) throw new Error('the dashboard did not become ready');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return true;
+  });
 }
 
 test('the dashboard behaves as documented in a real browser', { timeout: TEST_TIMEOUT_MS }, async t => {
@@ -224,33 +298,24 @@ test('the dashboard behaves as documented in a real browser', { timeout: TEST_TI
   });
 
   try {
-    browser = await launchBrowser(base);
+    browser = await launchBrowser();
   } catch (err) {
     t.skip(`browser could not be started (${err.message})`);
     return;
   }
 
-  page = await connectToPage(browser, base);
+  page = await connectToPage(browser);
+  await page.navigate(base);
+  await waitForDashboard(page);
 
-  const initial = await page.evaluate(async () => {
-    const waitFor = async (predicate, timeoutMs = 8000) => {
-      const deadline = Date.now() + timeoutMs;
-      while (!predicate()) {
-        if (Date.now() > deadline) throw new Error('timed out waiting for the dashboard');
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-    };
-    await waitFor(() => document.querySelectorAll('#routeFilters .filter-chip').length > 0);
-    await waitFor(() => document.querySelector('.ws-label')?.textContent === 'live');
-    return JSON.stringify({
-      routeChips: [...document.querySelectorAll('#routeFilters .filter-chip')].map(chip => chip.dataset.value),
-      cards: document.querySelectorAll('.request-card').length,
-      cardRoutes: [...document.querySelectorAll('.card-route')].map(node => node.textContent),
-      previews: [...document.querySelectorAll('.card-preview')].map(node => node.textContent),
-      ws: document.querySelector('.ws-label').textContent,
-      background: getComputedStyle(document.body).backgroundColor,
-    });
-  });
+  const initial = await page.evaluate(() => JSON.stringify({
+    routeChips: [...document.querySelectorAll('#routeFilters .filter-chip')].map(chip => chip.dataset.value),
+    cards: document.querySelectorAll('.request-card').length,
+    cardRoutes: [...document.querySelectorAll('.card-route')].map(node => node.textContent),
+    previews: [...document.querySelectorAll('.card-preview')].map(node => node.textContent),
+    ws: document.querySelector('.ws-label').textContent,
+    background: getComputedStyle(document.body).backgroundColor,
+  }));
   const first = JSON.parse(initial);
 
   assert.deepEqual(first.routeChips, ['', '/v1/messages', '/v1/responses', '/v1/chat/completions']);
@@ -269,7 +334,13 @@ test('the dashboard behaves as documented in a real browser', { timeout: TEST_TI
     result.expanded = document.querySelectorAll('.request-card.expanded').length;
 
     card().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
-    await settle();
+    // The detail panel loads asynchronously; wait for the metadata to arrive
+    // rather than assuming a fixed delay (the suite runs files in parallel).
+    const deadline = Date.now() + 10000;
+    while (document.querySelectorAll('#detailMeta .item').length === 0) {
+      if (Date.now() > deadline) throw new Error('the detail panel never loaded');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     result.detailVisible = !document.querySelector('#detailContent').classList.contains('is-hidden');
     result.detailMetaItems = document.querySelectorAll('#detailMeta .item').length;
     result.detailBody = document.querySelector('#requestBodyContent').textContent.slice(0, 20);
@@ -333,5 +404,68 @@ test('the dashboard behaves as documented in a real browser', { timeout: TEST_TI
   assert.match(ui.barWidth, /%$/, 'bar geometry is applied through CSSOM');
   assert.notEqual(ui.barComputedWidth, '0px');
 
+  assert.deepEqual(page.errors, [], 'the dashboard produced no console errors or exceptions');
+});
+
+test('the dashboard keeps at most the server ring buffer size', { timeout: TEST_TIMEOUT_MS }, async t => {
+  if (process.env.DASHBOARD_E2E === 'off') {
+    t.skip('DASHBOARD_E2E=off');
+    return;
+  }
+  if (!findBrowser()) {
+    t.skip('no Chrome/Chromium found; set CHROME_PATH to run the dashboard browser test');
+    return;
+  }
+
+  const upstream = await startUpstream();
+  const { app, base } = await startApp(upstream.url, { ringBufferSize: 3 });
+  await seed(base, '/v1/messages', { model: 'claude-sonnet-4-6', messages: [{ role: 'user', content: 'seed request' }] });
+
+  let browser = null;
+  let page = null;
+  t.after(async () => {
+    if (page) page.close();
+    if (browser) await browser.close();
+    await app.close();
+    await upstream.close();
+  });
+
+  try {
+    browser = await launchBrowser();
+  } catch (err) {
+    t.skip(`browser could not be started (${err.message})`);
+    return;
+  }
+  page = await connectToPage(browser);
+  await page.navigate(base);
+  await waitForDashboard(page);
+
+  for (let n = 1; n <= 4; n++) {
+    await seed(base, '/v1/messages', {
+      model: 'claude-sonnet-4-6',
+      messages: [{ role: 'user', content: `live request ${n}` }],
+    });
+  }
+  // The newest card appearing proves every push was processed in order and the
+  // retention cap has been applied, so the counts below are final.
+  await page.evaluate(async () => {
+    const deadline = Date.now() + 10000;
+    while (![...document.querySelectorAll('.card-preview')].some(node => node.textContent.includes('live request 4'))) {
+      if (Date.now() > deadline) throw new Error('the newest request never reached the dashboard');
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return true;
+  });
+
+  const serverRecords = await (await fetch(`${base}/__api/requests`)).json();
+  const client = JSON.parse(await page.evaluate(() => JSON.stringify({
+    cards: document.querySelectorAll('.request-card').length,
+    previews: [...document.querySelectorAll('.card-preview')].map(node => node.textContent),
+  })));
+
+  assert.equal(serverRecords.length, 3, 'the server ring buffer keeps three records');
+  assert.equal(client.cards, 3, 'the client follows the server bound instead of a hard-coded cap');
+  assert.ok(client.previews.some(text => text.includes('live request 4')), 'the newest request is shown');
+  assert.ok(!client.previews.some(text => text.includes('seed request')), 'evicted records are dropped');
   assert.deepEqual(page.errors, [], 'the dashboard produced no console errors or exceptions');
 });
